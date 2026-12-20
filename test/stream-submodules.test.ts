@@ -2057,7 +2057,7 @@ describe("src/core/stream/* direct unit tests", () => {
       assert.equal(unnamedArgs.action, "block");
       const unnamedRes = concurrentGuard.onToolResult(undefined, undefined, {});
       assert.equal(unnamedRes.action, "block");
-      assert.equal(unnamedRes.reasonKind, "unverified_result");
+      assert.equal(unnamedRes.reasonKind, "protocol_violation");
 
       // Explicit IDs still resolve cleanly to their respective entries
       assert.equal(concurrentGuard.onToolResult("t1", "file_read", {}).action, "block");
@@ -2091,7 +2091,7 @@ describe("src/core/stream/* direct unit tests", () => {
         // Unnamed tool_result with same toolName MUST fail closed (never borrow f1's approved_attachment)
         const mixedRes = mixedGuard.onToolResult(undefined, "file_read", {});
         assert.equal(mixedRes.action, "block", `approveLast=${approveLast}: mixed-status tool_result must block`);
-        assert.equal(mixedRes.reasonKind, "unverified_result");
+        assert.equal(mixedRes.reasonKind, "protocol_violation");
 
         // Unnamed tool_arguments without toolName or with disallowed path MUST block
         assert.equal(
@@ -2137,7 +2137,7 @@ describe("src/core/stream/* direct unit tests", () => {
       );
       const argsMismatch = mismatchGuard.onToolArguments("t1", "web_fetch", { url: "https://example.com" });
       assert.equal(argsMismatch.action, "block", "mismatched tool_id/tool_name arguments must fail closed");
-      assert.equal(argsMismatch.reasonKind, "unverified_result");
+      assert.equal(argsMismatch.reasonKind, "protocol_violation");
       // Follow-up unnamed tool_result for t1 must STILL block (entry was NOT overwritten to approved_web_fetch)
       assert.equal(mismatchGuard.onToolResult("t1", undefined, {}).action, "block");
 
@@ -2147,7 +2147,7 @@ describe("src/core/stream/* direct unit tests", () => {
       );
       const resMismatch = mismatchGuard.onToolResult("t2", "web_search", {});
       assert.equal(resMismatch.action, "block", "mismatched tool_id/tool_name result must fail closed");
-      assert.equal(resMismatch.reasonKind, "unverified_result");
+      assert.equal(resMismatch.reasonKind, "protocol_violation");
     });
 
     it("P1-5 shared isPrivateOrReservedIp and CloudToolGuard web_fetch block RFC 8215 NAT64, site-local fec0::, and discard 0100:: while allowing public URLs", () => {

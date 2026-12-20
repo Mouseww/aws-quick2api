@@ -1413,6 +1413,12 @@ export class CloudToolGuard {
       }
     }
     const norm = explicitNorm || entry?.toolName || "unknown";
+    // Ambiguous same-name audit set (e.g. two concurrent `file_read` starts in mixed states) leaves
+    // `entry` undefined: the result cannot be attributed to a single audited call.
+    const sameNameEntryCount = explicitNorm
+      ? [...this.entries.values()].filter((v) => v.toolName === explicitNorm).length
+      : 0;
+    const unattributableFrame = !entry && sameNameEntryCount > 1;
 
     if (
       entry?.status === "approved_utility" ||
@@ -1443,8 +1449,15 @@ export class CloudToolGuard {
     return {
       action: "block",
       toolName: norm,
-      reason: `Blocked unverified cloud tool result for '${norm}' for multi-tenant isolation. / 拦截了未通过路径校验的云端工具 '${norm}' 返回结果。`,
-      reasonKind: "unverified_result",
+      reason: explicitNorm
+        ? `Blocked unverified cloud tool result for '${norm}' for multi-tenant isolation. / 拦截了未通过路径校验的云端工具 '${norm}' 返回结果。`
+        : "Blocked unnamed cloud tool result for multi-tenant isolation. / 拦截了无法归属的云端工具结果。",
+      // Unattributable result frames (no `tool_name` at all, or an ambiguous same-name audit set) are a
+      // protocol-integrity violation and must never be auto-retried. A result that names its tool but
+      // simply fails the path/allowlist audit stays `unverified_result`, which IS auto-retried once with
+      // cloud tools suppressed (see `cloud-block-recovery.ts`).
+      reasonKind:
+        explicitNorm && !unattributableFrame ? "unverified_result" : "protocol_violation",
       retryablePlainChat: false,
     };
   }
