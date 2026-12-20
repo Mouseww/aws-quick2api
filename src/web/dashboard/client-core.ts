@@ -403,31 +403,87 @@ export const DASHBOARD_CLIENT_CORE_SCRIPT = `    function applyTheme(t) {
       const remainingUsd = Number(pv.remainingUsd || 0);
       const usedPercent = Math.max(0, Math.min(100, Number(pv.usedPercent || 0)));
       const accountsCounted = Number(pv.accountsCounted || 0);
-      const isEmpty = accountsCounted === 0 || (totalUsd === 0 && usedUsd === 0);
+      const accountsEstimated = Number(pv.accountsEstimated || 0);
+      const defaultLimitMinutes = Number(pv.defaultLimitMinutes || 0);
+      const tokenCostUsdTotal = Number(pv.tokenCostUsdTotal || 0);
+      const syncing = Boolean(pv.syncing);
+      const isEmpty = accountsCounted === 0;
       const money = (n) => Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      $("ovPoolTotal").textContent = money(totalUsd);
-      $("ovPoolUsed").textContent = money(usedUsd);
-      $("ovPoolRemaining").textContent = money(remainingUsd);
-      const track = $("ovPoolBarTrack");
-      const fill = $("ovPoolBarFill");
+      const usedColor = barColor(isEmpty ? null : usedPercent);
+
       const body = $("ovPoolBody");
       if (body) body.classList.toggle("is-empty", isEmpty);
+
+      // 环形图：用 stroke-dasharray 实现进度，周长 = 2πr（r=49，与 markup 中的 svg circle 半径一致）。
+      const donutWrap = $("ovPoolDonutWrap");
+      const donutFill = $("ovPoolDonutFill");
+      const pctEl = $("ovPoolDonutPct");
+      const subEl = $("ovPoolDonutSub");
+      if (donutWrap) donutWrap.classList.toggle("is-empty", isEmpty);
+      if (donutFill) {
+        const r = 49;
+        const circumference = 2 * Math.PI * r;
+        const dash = isEmpty ? 0 : (usedPercent / 100) * circumference;
+        donutFill.setAttribute("stroke-dasharray", dash.toFixed(2) + " " + circumference.toFixed(2));
+        donutFill.style.stroke = usedColor;
+      }
+      if (pctEl && subEl) {
+        if (isEmpty) {
+          pctEl.textContent = "";
+          subEl.textContent = tr("暂无账号数据", "No account data");
+          subEl.classList.add("pool-donut-empty-msg");
+        } else {
+          pctEl.textContent = usedPercent.toFixed(1) + "%";
+          subEl.textContent = tr("已用", "Used");
+          subEl.classList.remove("pool-donut-empty-msg");
+        }
+      }
+
+      if (!isEmpty) {
+        if ($("ovPoolTotal")) $("ovPoolTotal").textContent = money(totalUsd);
+        if ($("ovPoolUsed")) $("ovPoolUsed").textContent = money(usedUsd);
+        if ($("ovPoolRemaining")) $("ovPoolRemaining").textContent = money(remainingUsd);
+        const usedDot = $("ovPoolUsedDot");
+        if (usedDot) usedDot.style.background = usedColor;
+        const tokenRow = $("ovPoolTokenCostRow");
+        if (tokenRow) {
+          const showTokenCost = tokenCostUsdTotal > 0;
+          tokenRow.style.display = showTokenCost ? "" : "none";
+          if (showTokenCost && $("ovPoolTokenCost")) $("ovPoolTokenCost").textContent = money(tokenCostUsdTotal);
+        }
+      }
+
+      const track = $("ovPoolBarTrack");
+      const fill = $("ovPoolBarFill");
       if (track) track.classList.toggle("is-empty", isEmpty);
       if (fill) {
         fill.style.width = (isEmpty ? 0 : usedPercent) + "%";
-        fill.style.background = barColor(usedPercent);
+        fill.style.background = usedColor;
       }
+
+      const estHintEl = $("ovPoolEstHint");
+      if (estHintEl) {
+        estHintEl.textContent = !isEmpty && accountsEstimated > 0
+          ? tr(
+              accountsEstimated + " 个账号按默认 " + defaultLimitMinutes + " 分钟额度估算，已用金额同步后更新",
+              accountsEstimated + " account(s) estimated using the default " + defaultLimitMinutes + "-minute allowance; used amount updates once synced"
+            )
+          : "";
+      }
+      const syncHintEl = $("ovPoolSyncHint");
+      if (syncHintEl) {
+        syncHintEl.textContent = syncing ? tr("额度同步中…", "Syncing quota\u2026") : "";
+      }
+
       const noteEl = $("ovPoolNote");
       if (!noteEl) return;
       if (isEmpty) {
-        noteEl.textContent = tr("暂无可估算的账号额度数据", "No account quota data available to estimate yet");
+        noteEl.textContent = "";
         return;
       }
       if (currentLang === "en") {
         const rate = Number(pv.ratePerMinuteUsd || 0);
-        const withoutQuota = Number(pv.accountsWithoutQuota || 0);
-        let txt = "Estimated only, not an official AWS Quick bill. Total = monthly quota minutes x est. rate (~$" + rate.toFixed(4) + "/min); used = estimated USD cost from token usage x public model pricing, capped at the total.";
-        if (withoutQuota > 0) txt += " " + withoutQuota + " account(s) have no quota data; their usage still counts toward used.";
+        const txt = "Estimated only, not an official AWS Quick bill. Total value = monthly quota minutes x est. rate (~$" + rate.toFixed(4) + "/min). Accounts not yet synced to a live quota are estimated using the default " + defaultLimitMinutes + "-minute monthly allowance, with their used amount counted as $0 until synced. The token cost figure is a reference estimate from usage x public model pricing and is not counted toward the used amount.";
         noteEl.textContent = txt;
       } else {
         noteEl.textContent = String(pv.note || "");

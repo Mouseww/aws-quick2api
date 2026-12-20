@@ -8,6 +8,10 @@ import { getUpstreamAnomaliesSnapshot } from "../../services/upstream-anomalies.
 import { buildAdminSettingsPayload, type WebAdminContext } from "./route-helpers.js";
 
 let lastCpuUsage = process.cpuUsage();
+// 号池金额估算：容器重启后内存里的实时额度全丢，这里在 overview 请求里顺带自动触发一次额度同步
+// （不等待、不阻塞响应），让面板 1-2 分钟内自动回填真实数字，不用手动点"同步最新额度"。
+let lastAutoQuotaSyncAt = 0;
+let autoQuotaSyncInFlight = false;
 let lastCpuHrNs = process.hrtime.bigint();
 let lastCpuPercent = 0;
 
@@ -188,6 +192,34 @@ export async function tryHandleAdminLogsRoutes(
       cpuPercent: sampleProcessCpuPercent(),
       uptimeSeconds: Math.floor(process.uptime()),
     };
+    const poolSlots = keyPool.statusSnapshot();
+    // 容器重启后内存里的实时额度会全丢，这里用"有实时额度账号占比"判断覆盖是否不足，
+    // 不足时顺带触发一次后台额度同步（不 await，不阻塞本次 overview 响应），让面板
+    // 在 1-2 分钟内自动回填真实数字，不需要用户手动点"同步最新额度"。
+    const enabledPoolSlots = poolSlots.filter((s) => s.enabled !== false);
+    const liveQuotaPoolSlots = enabledPoolSlots.filter((s) => {
+      const limit = s.quota?.premiumApiPool?.limitMinutes;
+      return typeof limit === "number" && Number.isFinite(limit) && limit > 0;
+    });
+    const liveQuotaCoverage =
+      enabledPoolSlots.length > 0 ? liveQuotaPoolSlots.length / enabledPoolSlots.length : 1;
+    const autoSyncEnabled = process.env.POOL_VALUATION_AUTO_SYNC !== "false";
+    const autoSyncDue =
+      autoSyncEnabled &&
+      enabledPoolSlots.length > 0 &&
+      liveQuotaCoverage < 0.5 &&
+      !autoQuotaSyncInFlight &&
+      Date.now() - lastAutoQuotaSyncAt > 5 * 60_000;
+    if (autoSyncDue) {
+      autoQuotaSyncInFlight = true;
+      lastAutoQuotaSyncAt = Date.now();
+      void ctx
+        .syncKeyQuotas({ includeDisabled: false })
+        .catch(() => undefined)
+        .finally(() => {
+          autoQuotaSyncInFlight = false;
+        });
+    }
     sendJson(res, 200, {
       object: "gateway.overview",
       ...overview,
@@ -198,8 +230,10 @@ export async function tryHandleAdminLogsRoutes(
       ipRecorded: config.recordClientIp !== false,
       ...(persistenceError ? { storageWarning: persistenceError } : {}),
       groups: keyPool.listGroupSummaries(clientKeys.countByAccountGroup()),
-      keyPool: keyPool.statusSnapshot(),
-      poolValuation: computePoolValuation(keyPool.statusSnapshot(), ctx.usageLedger.tokensByAccountAndModel()),
+      keyPool: poolSlots,
+      poolValuation: computePoolValuation(poolSlots, ctx.usageLedger.tokensByAccountAndModel(), {
+        syncing: autoQuotaSyncInFlight,
+      }),
     });
     return true;
   }

@@ -576,18 +576,42 @@ export const DASHBOARD_STYLES = `    :root[data-theme="dark"] {
     @media (max-width: 900px) { .ov-grid { grid-template-columns: 1fr; } }
     .ov-grid > .panel-box { display: flex; flex-direction: column; }
 
-    /* "号池金额（估算）" card: estimated pool value stats + usage progress bar. */
-    .pool-val-stats { display: flex; gap: 28px; padding: 16px 18px 10px; flex-wrap: wrap; }
-    .pool-val-stat { min-width: 108px; }
-    .pool-val-label { font-size: 12px; color: var(--fg-muted); margin-bottom: 4px; }
-    .pool-val-amt { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+    /* "号池金额（估算）" card: donut + stat rows + thin stacked usage bar. */
+    .pool-val-main { display: flex; align-items: center; gap: 24px; padding: 16px 18px 10px; flex-wrap: wrap; }
+    .pool-donut-wrap { position: relative; width: 108px; height: 108px; flex: 0 0 auto; }
+    .pool-donut { transform: rotate(-90deg); }
+    .pool-donut-track { fill: none; stroke: var(--track); stroke-width: 10; }
+    .pool-donut-fill { fill: none; stroke: var(--ok); stroke-width: 10; stroke-linecap: round; transition: stroke-dasharray 0.25s ease, stroke 0.25s ease; }
+    .pool-donut-wrap.is-empty .pool-donut-track { stroke: var(--subtle); }
+    .pool-donut-wrap.is-empty .pool-donut-fill { display: none; }
+    .pool-donut-center {
+      position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; text-align: center; gap: 2px; padding: 0 10px;
+    }
+    .pool-donut-pct { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+    .pool-donut-sub { font-size: 11px; color: var(--fg-muted); }
+    .pool-donut-sub.pool-donut-empty-msg { font-size: 12px; line-height: 1.3; color: var(--fg-muted); }
+    .pool-val-stats { display: flex; flex-direction: column; gap: 8px; flex: 1 1 180px; min-width: 180px; }
+    .pool-val-stat { display: flex; align-items: baseline; gap: 8px; }
+    .pool-dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; background: var(--fg-faint); }
+    .pool-dot-total { background: var(--fg-faint); }
+    .pool-dot-remaining { background: var(--ok); }
+    .pool-val-label { font-size: 12px; color: var(--fg-muted); min-width: 64px; }
+    .pool-val-amt { font-size: 16px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; margin-left: auto; }
+    .pool-val-stat-ref { opacity: 0.8; }
+    .pool-val-amt-sm { font-size: 12px; color: var(--fg-muted); font-variant-numeric: tabular-nums; margin-left: auto; }
     .pool-bar-wrap { padding: 0 18px 10px; }
-    .pool-bar-track { width: 100%; height: 10px; background: var(--track); border-radius: 5px; overflow: hidden; }
-    .pool-bar-fill { height: 100%; border-radius: 5px; transition: width 0.25s ease; }
+    .pool-bar-track { width: 100%; height: 8px; background: var(--track); border-radius: 4px; overflow: hidden; }
+    .pool-bar-fill { height: 100%; border-radius: 4px; transition: width 0.25s ease; }
     .pool-bar-track.is-empty { background: var(--subtle); }
     .pool-bar-track.is-empty .pool-bar-fill { display: none; }
-    .pool-val-note { padding: 0 18px 14px; font-size: 11.5px; color: var(--fg-muted); }
+    .pool-val-hint { padding: 0 18px; font-size: 11.5px; color: var(--warn); }
+    .pool-val-hint:empty { display: none; }
+    .pool-val-note { padding: 6px 18px 14px; font-size: 11.5px; color: var(--fg-muted); }
     .pool-val-body.is-empty .pool-val-note { color: var(--fg-faint); }
+    .pool-val-body.is-empty .pool-val-stats,
+    .pool-val-body.is-empty .pool-bar-wrap,
+    .pool-val-body.is-empty .pool-val-hint { display: none; }
 
     /* Upstream anomaly telemetry card */
     .anom-grid {
