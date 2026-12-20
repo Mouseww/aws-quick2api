@@ -6,8 +6,8 @@
 
 将本人合法自有的 AWS Quick 账号适配为标准 API，开箱对接 Claude Code / Codex CLI / Cursor / Cherry Studio，内置原生 Outpost MCP 工具引擎、多档位与实验性任务流通道，自带 Web 管理台。
 
-[![Release](https://img.shields.io/github/v/release/kuk-888/aws-quick2api?display_name=tag&sort=semver&style=flat-square)](https://github.com/kuk-888/aws-quick2api/releases)
-[![GHCR](https://img.shields.io/badge/GHCR-aws--quick2api-2496ED?logo=docker&logoColor=white&style=flat-square)](https://github.com/kuk-888/aws-quick2api/pkgs/container/aws-quick2api)
+[![Release](https://img.shields.io/github/v/release/Mouseww/aws-quick2api?display_name=tag&sort=semver&style=flat-square)](https://github.com/Mouseww/aws-quick2api/releases)
+[![GHCR](https://img.shields.io/badge/GHCR-aws--quick2api-2496ED?logo=docker&logoColor=white&style=flat-square)](https://github.com/Mouseww/aws-quick2api/pkgs/container/aws-quick2api)
 [![Community: LINUX DO](https://img.shields.io/badge/Community-LINUX%20DO-1f2937?style=flat-square)](https://linux.do)
 [![Telegram](https://img.shields.io/badge/Telegram-%E4%BA%A4%E6%B5%81%E7%BE%A4-26A5E4?logo=telegram&logoColor=white&style=flat-square)](https://t.me/+-2B2GA8qESpjYWZl)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](./LICENSE)
@@ -24,7 +24,7 @@
 > **合规提示**：本项目为独立第三方开源协议适配与自托管学习工具，与 AWS / Anthropic 无官方关联；不提供任何账号或凭据，仅限使用本人合法自有账号并遵守上游服务条款，严禁用于商业中转或转售（完整条款见文末 [合规与免责声明](#合规与免责声明)）。
 
 > [!TIP]
-> **交流群 & 反馈**：加入 [**Telegram 官方交流群**](https://t.me/+-2B2GA8qESpjYWZl) 获取更新通知与部署交流，或提交 [**GitHub Issue**](https://github.com/kuk-888/aws-quick2api/issues)。
+> **交流群 & 反馈**：加入 [**Telegram 官方交流群**](https://t.me/+-2B2GA8qESpjYWZl) 获取更新通知与部署交流，或提交 [**GitHub Issue**](https://github.com/Mouseww/aws-quick2api/issues)。
 
 ---
 
@@ -93,18 +93,18 @@
 ### 方式一：Docker Compose 一键运行（推荐 · 支持 amd64 / arm64）
 
 ```bash
-git clone https://github.com/kuk-888/aws-quick2api.git
+git clone https://github.com/Mouseww/aws-quick2api.git
 cd aws-quick2api
 cp .env.example .env
 docker compose up -d
 ```
 
-> 默认拉取官方双架构镜像 `ghcr.io/kuk-888/aws-quick2api:latest`（公网部署请先在 `.env` 中设置强随机 `ADMIN_PASSWORD`）。
+> 默认拉取本 fork 的双架构镜像 `ghcr.io/mouseww/aws-quick2api:latest`（公网部署请先在 `.env` 中设置强随机 `ADMIN_PASSWORD`）。
 
 ### 方式二：Node.js 本地源码运行（需 Node.js `>= 22.13.0`）
 
 ```bash
-git clone https://github.com/kuk-888/aws-quick2api.git
+git clone https://github.com/Mouseww/aws-quick2api.git
 cd aws-quick2api
 npm install
 cp .env.example .env
@@ -261,7 +261,7 @@ codex
 | `WARM_SESSION_TTL_MS` / `PARKED_WS_IDLE_TTL_MS` / `MAX_WARM_SESSIONS` | `3600000` / `3600000` / `256` | 单 WS 16 路热会话复用缓存与保活时长（直连 OAuth 60 分钟；走代理或 Cookie 自动封顶 25 分钟） |
 | `TASK_LANE_STATEFUL` / `TASK_LANE_AUTO_CLEANUP` / `TASK_LANE_ANCHOR_NAME` | `true` / `true` / `q2a-opus-anchor` | 实验性 `quick-opus55` 状态与清理策略（**注意：开启自动清理会同步清空该账号在官方端的云端回收站**） |
 | `AWS_QUICK_LOCALE` / `AWS_QUICK_APP_VERSION` | `en-US` / `1.2.4759` | 上行区域语言与客户端版本号请求头覆盖 |
-| `UPDATE_CHECK_REPO` / `DISABLE_SELF_UPDATE` | `kuk-888/aws-quick2api` / `false` | 管理台新版本检查仓库（`off` 关闭）与是否彻底禁用网页一键热更新 |
+| `UPDATE_CHECK_REPO` / `DISABLE_SELF_UPDATE` | `Mouseww/aws-quick2api` / `false` | 管理台新版本检查仓库（`off` 关闭）与是否彻底禁用网页一键热更新 |
 
 </details>
 
@@ -294,7 +294,7 @@ flowchart LR
 
 ## 社区
 
-- 问题反馈与功能建议欢迎提交 [GitHub Issues](https://github.com/kuk-888/aws-quick2api/issues)。
+- 问题反馈与功能建议欢迎提交 [GitHub Issues](https://github.com/Mouseww/aws-quick2api/issues)。
 - 交流与使用反馈欢迎加入 [Telegram 交流群](https://t.me/+-2B2GA8qESpjYWZl)。
 - 感谢 [LINUX DO](https://linux.do) 社区提供开放、友善的技术交流平台。
 

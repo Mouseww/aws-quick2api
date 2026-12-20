@@ -377,7 +377,7 @@ const server = http.createServer((req, res) => {
       currentVersion: "0.1.32",
       latestVersion: "0.1.33",
       hasUpdate: true,
-      releaseUrl: "https://github.com/kuk-888/aws-quick2api/releases",
+      releaseUrl: "https://github.com/Mouseww/aws-quick2api/releases",
       publishedAt: new Date(now - 3600_000).toISOString(),
       releaseNotes: "## Release Highlights\n- Progressive 5-per-batch sync & Stop button\n- Unified 11-group System Injected Prompt Suite",
       selfUpdate: { supported: true, mode: "systemd" },

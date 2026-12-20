@@ -6,8 +6,8 @@
 
 Adapt your own legitimate AWS Quick account into standard APIs for Claude Code, Codex CLI, Cursor, and Cherry Studio — with a native Outpost MCP tool engine, multi-tier & experimental task-lane routing, and a built-in Web Console.
 
-[![Release](https://img.shields.io/github/v/release/kuk-888/aws-quick2api?display_name=tag&sort=semver&style=flat-square)](https://github.com/kuk-888/aws-quick2api/releases)
-[![GHCR](https://img.shields.io/badge/GHCR-aws--quick2api-2496ED?logo=docker&logoColor=white&style=flat-square)](https://github.com/kuk-888/aws-quick2api/pkgs/container/aws-quick2api)
+[![Release](https://img.shields.io/github/v/release/Mouseww/aws-quick2api?display_name=tag&sort=semver&style=flat-square)](https://github.com/Mouseww/aws-quick2api/releases)
+[![GHCR](https://img.shields.io/badge/GHCR-aws--quick2api-2496ED?logo=docker&logoColor=white&style=flat-square)](https://github.com/Mouseww/aws-quick2api/pkgs/container/aws-quick2api)
 [![Community: LINUX DO](https://img.shields.io/badge/Community-LINUX%20DO-1f2937?style=flat-square)](https://linux.do)
 [![Telegram](https://img.shields.io/badge/Telegram-Group-26A5E4?logo=telegram&logoColor=white&style=flat-square)](https://t.me/+-2B2GA8qESpjYWZl)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](./LICENSE)
@@ -24,7 +24,7 @@ English · **[简体中文](./README.md)**
 > **Compliance Notice**: Independent third-party open-source protocol adapter and personal self-hosting tool, not affiliated with AWS or Anthropic. Provides no accounts or credentials; authenticate exclusively with your own legitimate account in compliance with upstream Terms of Service — no commercial relay or resale (full terms in [Compliance & Disclaimer](#compliance--disclaimer)).
 
 > [!TIP]
-> **Community & Feedback**: Join the [**Telegram Community Group**](https://t.me/+-2B2GA8qESpjYWZl) for release updates and setup help, or open a [**GitHub Issue**](https://github.com/kuk-888/aws-quick2api/issues).
+> **Community & Feedback**: Join the [**Telegram Community Group**](https://t.me/+-2B2GA8qESpjYWZl) for release updates and setup help, or open a [**GitHub Issue**](https://github.com/Mouseww/aws-quick2api/issues).
 
 ---
 
@@ -93,18 +93,18 @@ Running with `TOOL_BRIDGE_MODE=auto` by default (`auto` / `native` / `xml`, hot-
 ### Option 1: Docker Compose (Recommended · amd64 / arm64)
 
 ```bash
-git clone https://github.com/kuk-888/aws-quick2api.git
+git clone https://github.com/Mouseww/aws-quick2api.git
 cd aws-quick2api
 cp .env.example .env
 docker compose up -d
 ```
 
-> Pulls the multi-arch GHCR image `ghcr.io/kuk-888/aws-quick2api:latest` by default (set a strong random `ADMIN_PASSWORD` in `.env` for remote servers).
+> Pulls this fork's own-built multi-arch GHCR image `ghcr.io/mouseww/aws-quick2api:latest` by default (set a strong random `ADMIN_PASSWORD` in `.env` for remote servers).
 
 ### Option 2: Run from Source (Node.js `>= 22.13.0`)
 
 ```bash
-git clone https://github.com/kuk-888/aws-quick2api.git
+git clone https://github.com/Mouseww/aws-quick2api.git
 cd aws-quick2api
 npm install
 cp .env.example .env
@@ -256,7 +256,7 @@ See [.env.example](./.env.example) for the full template. Most setups only need 
 | `TASK_LANE_STATEFUL` / `TASK_LANE_AUTO_CLEANUP` / `TASK_LANE_ANCHOR_NAME` | `true` / `true` / `q2a-opus-anchor` | Experimental `quick-opus55` state & cleanup controls (**note: auto-cleanup also empties the account's cloud trash on AWS Quick**) |
 | `TASK_LANE_ANCHOR_PROMPT` / `TASK_LANE_TOOL_SPEC_EVERY` / `PROACTIVE_WORKSPACE_TOOLS` / `TOOL_BRIDGE_EXTRA_NOTE` | default / `6` / `true` / - | Optional prompt & tool-bridge strategy overrides (all hot-configurable in Console → **Routing & Strategy**) |
 | `AWS_QUICK_LOCALE` / `AWS_QUICK_APP_VERSION` | `en-US` / `1.2.4759` | Upstream locale and desktop version header override |
-| `UPDATE_CHECK_REPO` / `DISABLE_SELF_UPDATE` | `kuk-888/aws-quick2api` / `false` | Release check repo (`off` to disable) and toggle to disable Web Console self-update endpoints |
+| `UPDATE_CHECK_REPO` / `DISABLE_SELF_UPDATE` | `Mouseww/aws-quick2api` / `false` | Release check repo (`off` to disable) and toggle to disable Web Console self-update endpoints |
 
 </details>
 
@@ -289,7 +289,7 @@ flowchart LR
 
 ## Community
 
-- For bug reports and feature requests, open an issue on [GitHub Issues](https://github.com/kuk-888/aws-quick2api/issues).
+- For bug reports and feature requests, open an issue on [GitHub Issues](https://github.com/Mouseww/aws-quick2api/issues).
 - Join our [Telegram Community Group](https://t.me/+-2B2GA8qESpjYWZl) for discussions and support.
 - Thanks to the [LINUX DO](https://linux.do) community for providing an open and friendly technical exchange platform.
 

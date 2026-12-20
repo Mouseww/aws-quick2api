@@ -4273,7 +4273,7 @@ describe("Security hardening regressions (SSRF, CBOR/EventStream, wsHost, redact
       // Untrusted download host rejected (anti-SSRF / anti-RCE)
       assert.throws(() => assertAllowedDownloadUrl("https://evil.example.com/bundle.tar.gz"), /untrusted host/i);
       assert.doesNotThrow(() =>
-        assertAllowedDownloadUrl("https://github.com/kuk-888/aws-quick2api/releases/download/v0.1.21/aws-quick2api-dist-v0.1.21.tar.gz"),
+        assertAllowedDownloadUrl("https://github.com/Mouseww/aws-quick2api/releases/download/v0.1.21/aws-quick2api-dist-v0.1.21.tar.gz"),
       );
 
       // 2) Self-update gates: checksum mismatch, depsHash mismatch, DISABLE_SELF_UPDATE, and happy-path + rollback
@@ -4306,12 +4306,12 @@ describe("Security hardening regressions (SSRF, CBOR/EventStream, wsHost, redact
         currentVersion: builtin.version,
         latestVersion: "9.9.9",
         hasUpdate: true,
-        repo: "kuk-888/aws-quick2api",
-        releaseUrl: "https://github.com/kuk-888/aws-quick2api/releases/tag/v9.9.9",
+        repo: "Mouseww/aws-quick2api",
+        releaseUrl: "https://github.com/Mouseww/aws-quick2api/releases/tag/v9.9.9",
         releaseNotes: "test",
         checkedAt: new Date().toISOString(),
-        bundleUrl: `https://github.com/kuk-888/aws-quick2api/releases/download/v9.9.9/${good.name}`,
-        checksumUrl: "https://github.com/kuk-888/aws-quick2api/releases/download/v9.9.9/SHA256SUMS.txt",
+        bundleUrl: `https://github.com/Mouseww/aws-quick2api/releases/download/v9.9.9/${good.name}`,
+        checksumUrl: "https://github.com/Mouseww/aws-quick2api/releases/download/v9.9.9/SHA256SUMS.txt",
         bundleAssetName: good.name,
       };
 
@@ -5267,7 +5267,7 @@ setInterval(() => {}, 10_000);
 
       // docker-compose.yml defaults to prebuilt GHCR `image:` so `docker compose pull && docker compose up -d` works out of the box
       const composeRaw = readFileSync(path.resolve(process.cwd(), "docker-compose.yml"), "utf8");
-      assert.ok(/^\s*image:\s*ghcr\.io\/kuk-888\/aws-quick2api:latest\s*$/m.test(composeRaw), "docker-compose.yml must enable GHCR image by default");
+      assert.ok(/^\s*image:\s*ghcr\.io\/mouseww\/aws-quick2api:latest\s*$/m.test(composeRaw), "docker-compose.yml must enable GHCR image by default");
       assert.ok(!/^\s*build:\s*\.\s*$/m.test(composeRaw), "docker-compose.yml should keep `build: .` commented out when GHCR image is default");
     } finally {
       rmSync(tmpDir, { recursive: true, force: true });

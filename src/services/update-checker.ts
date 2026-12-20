@@ -84,7 +84,7 @@ export function compareSemver(a: string, b: string): number {
   return 0;
 }
 
-export const DEFAULT_UPDATE_CHECK_REPO = "kuk-888/aws-quick2api";
+export const DEFAULT_UPDATE_CHECK_REPO = "Mouseww/aws-quick2api";
 const DISABLED_VALUES = new Set(["off", "false", "none", "0", "disabled"]);
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
 let cachedResult: VersionCheckResult | null = null;
