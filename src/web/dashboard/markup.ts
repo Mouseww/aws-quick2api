@@ -181,6 +181,32 @@ export const DASHBOARD_MARKUP = `
             </div>
           </div>
 
+          <div class="panel-box" id="ovPoolCard">
+            <div class="panel-hdr">
+              <h2 id="ovPoolTitle">号池金额（估算）</h2>
+            </div>
+            <div class="pool-val-body" id="ovPoolBody">
+              <div class="pool-val-stats">
+                <div class="pool-val-stat">
+                  <div class="pool-val-label" id="ovPoolTotalLabel">总金额</div>
+                  <div class="pool-val-amt">$<span id="ovPoolTotal">0</span></div>
+                </div>
+                <div class="pool-val-stat">
+                  <div class="pool-val-label" id="ovPoolUsedLabel">已用金额</div>
+                  <div class="pool-val-amt">$<span id="ovPoolUsed">0</span></div>
+                </div>
+                <div class="pool-val-stat">
+                  <div class="pool-val-label" id="ovPoolRemainingLabel">剩余金额</div>
+                  <div class="pool-val-amt">$<span id="ovPoolRemaining">0</span></div>
+                </div>
+              </div>
+              <div class="pool-bar-wrap">
+                <div class="pool-bar-track" id="ovPoolBarTrack"><div class="pool-bar-fill" id="ovPoolBarFill" style="width:0%"></div></div>
+              </div>
+              <div class="pool-val-note" id="ovPoolNote">估算方法说明加载中…</div>
+            </div>
+          </div>
+
           <div class="ov-grid">
             <div class="panel-box">
               <div class="panel-hdr">

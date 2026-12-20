@@ -2,6 +2,7 @@ import type http from "node:http";
 import os from "node:os";
 import type { UpstreamKeyPool } from "../../core/key-pool.js";
 import { GatewayError } from "../../core/types.js";
+import { computePoolValuation } from "../../services/pool-valuation.js";
 import type { LedgerRange } from "../../services/usage-ledger.js";
 import { getUpstreamAnomaliesSnapshot } from "../../services/upstream-anomalies.js";
 import { buildAdminSettingsPayload, type WebAdminContext } from "./route-helpers.js";
@@ -197,7 +198,8 @@ export async function tryHandleAdminLogsRoutes(
       ipRecorded: config.recordClientIp !== false,
       ...(persistenceError ? { storageWarning: persistenceError } : {}),
       groups: keyPool.listGroupSummaries(clientKeys.countByAccountGroup()),
-      keyPool: keyPool.statusSnapshot()
+      keyPool: keyPool.statusSnapshot(),
+      poolValuation: computePoolValuation(keyPool.statusSnapshot(), ctx.usageLedger.tokensByAccountAndModel()),
     });
     return true;
   }

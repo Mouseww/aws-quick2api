@@ -395,6 +395,45 @@ export const DASHBOARD_CLIENT_CORE_SCRIPT = `    function applyTheme(t) {
       return "var(--ok)";
     }
 
+    function renderPoolValuation(pv) {
+      if (!$("ovPoolCard")) return;
+      pv = pv || {};
+      const totalUsd = Number(pv.totalUsd || 0);
+      const usedUsd = Number(pv.usedUsd || 0);
+      const remainingUsd = Number(pv.remainingUsd || 0);
+      const usedPercent = Math.max(0, Math.min(100, Number(pv.usedPercent || 0)));
+      const accountsCounted = Number(pv.accountsCounted || 0);
+      const isEmpty = accountsCounted === 0 || (totalUsd === 0 && usedUsd === 0);
+      const money = (n) => Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      $("ovPoolTotal").textContent = money(totalUsd);
+      $("ovPoolUsed").textContent = money(usedUsd);
+      $("ovPoolRemaining").textContent = money(remainingUsd);
+      const track = $("ovPoolBarTrack");
+      const fill = $("ovPoolBarFill");
+      const body = $("ovPoolBody");
+      if (body) body.classList.toggle("is-empty", isEmpty);
+      if (track) track.classList.toggle("is-empty", isEmpty);
+      if (fill) {
+        fill.style.width = (isEmpty ? 0 : usedPercent) + "%";
+        fill.style.background = barColor(usedPercent);
+      }
+      const noteEl = $("ovPoolNote");
+      if (!noteEl) return;
+      if (isEmpty) {
+        noteEl.textContent = tr("暂无可估算的账号额度数据", "No account quota data available to estimate yet");
+        return;
+      }
+      if (currentLang === "en") {
+        const rate = Number(pv.ratePerMinuteUsd || 0);
+        const withoutQuota = Number(pv.accountsWithoutQuota || 0);
+        let txt = "Estimated only, not an official AWS Quick bill. Total = monthly quota minutes x est. rate (~$" + rate.toFixed(4) + "/min); used = estimated USD cost from token usage x public model pricing, capped at the total.";
+        if (withoutQuota > 0) txt += " " + withoutQuota + " account(s) have no quota data; their usage still counts toward used.";
+        noteEl.textContent = txt;
+      } else {
+        noteEl.textContent = String(pv.note || "");
+      }
+    }
+
 
     async function api(path, opts = {}) {
       const headers = Object.assign({ "Content-Type": "application/json", "X-Console-CSRF": "1", "X-Console-Lang": currentLang }, opts.headers || {});
@@ -1547,6 +1586,7 @@ export const DASHBOARD_CLIENT_CORE_SCRIPT = `    function applyTheme(t) {
       if (o.runtime) renderWarmPoolCard(o.runtime, o.keyPool);
       renderRuntimePulse(o.runtimeMemory, lastConsoleData);
       renderUpstreamAnomalies(o.upstreamAnomalies);
+      renderPoolValuation(o.poolValuation);
       renderOvDist(o);
       $("ovTrend").innerHTML = ovTrend(o.trend || [], o.bucketHours || 1);
       bindOvTrendHover(o.trend || [], o.bucketHours || 1);

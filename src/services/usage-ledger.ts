@@ -223,6 +223,34 @@ export class UsageLedger {
     };
   }
 
+  /**
+   * Cumulative token usage per upstream account, broken down by the model actually used
+   * (`routedModel` when present, else `model`). Scans every retained bucket (no `range` filtering)
+   * because the "号池金额" valuation wants lifetime-in-ledger token consumption, not a windowed
+   * slice. Requests with no resolvable account (`account === "-"`) are skipped since they cannot
+   * be attributed to a specific pool account.
+   */
+  tokensByAccountAndModel(
+    now = Date.now()
+  ): Array<{ account: string; model: string; inputTokens: number; cacheReadTokens: number; outputTokens: number }> {
+    void now;
+    const byAccountModel = new Map<string, { account: string; model: string; inputTokens: number; cacheReadTokens: number; outputTokens: number }>();
+    for (const b of this.buckets.values()) {
+      if (b.account === UNKNOWN) continue;
+      const model = b.routedModel || b.model;
+      const id = `${b.account}|${model}`;
+      let entry = byAccountModel.get(id);
+      if (!entry) {
+        entry = { account: b.account, model, inputTokens: 0, cacheReadTokens: 0, outputTokens: 0 };
+        byAccountModel.set(id, entry);
+      }
+      entry.inputTokens += b.inputTokens;
+      entry.cacheReadTokens += b.cacheReadTokens;
+      entry.outputTokens += b.outputTokens;
+    }
+    return [...byAccountModel.values()];
+  }
+
   flush(): void {
     if (this.timer) {
       clearTimeout(this.timer);

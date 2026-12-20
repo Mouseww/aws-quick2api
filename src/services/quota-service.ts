@@ -34,6 +34,10 @@ export interface QuickPlanQuotaView {
   premiumApiPool: {
     usedPercent: number | null;
     remainingPercent: number | null;
+    /** Monthly quota ceiling in minutes (`usage.monthly.limit`), when known. */
+    limitMinutes?: number;
+    /** Monthly minutes consumed so far (`usage.monthly.used`), when known. */
+    usedMinutes?: number;
   };
   overallIncludedPlan: {
     usedPercent: number | null;
@@ -325,6 +329,8 @@ async function fetchSingleAwsQuickQuota(
           premiumApiPool: {
             usedPercent: monPct,
             remainingPercent: Math.max(0, Math.round((100 - monPct) * 10) / 10),
+            limitMinutes: monLimit,
+            usedMinutes: monUsed,
           },
           overallIncludedPlan: {
             usedPercent: monPct,

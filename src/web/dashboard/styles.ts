@@ -576,6 +576,19 @@ export const DASHBOARD_STYLES = `    :root[data-theme="dark"] {
     @media (max-width: 900px) { .ov-grid { grid-template-columns: 1fr; } }
     .ov-grid > .panel-box { display: flex; flex-direction: column; }
 
+    /* "号池金额（估算）" card: estimated pool value stats + usage progress bar. */
+    .pool-val-stats { display: flex; gap: 28px; padding: 16px 18px 10px; flex-wrap: wrap; }
+    .pool-val-stat { min-width: 108px; }
+    .pool-val-label { font-size: 12px; color: var(--fg-muted); margin-bottom: 4px; }
+    .pool-val-amt { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+    .pool-bar-wrap { padding: 0 18px 10px; }
+    .pool-bar-track { width: 100%; height: 10px; background: var(--track); border-radius: 5px; overflow: hidden; }
+    .pool-bar-fill { height: 100%; border-radius: 5px; transition: width 0.25s ease; }
+    .pool-bar-track.is-empty { background: var(--subtle); }
+    .pool-bar-track.is-empty .pool-bar-fill { display: none; }
+    .pool-val-note { padding: 0 18px 14px; font-size: 11.5px; color: var(--fg-muted); }
+    .pool-val-body.is-empty .pool-val-note { color: var(--fg-faint); }
+
     /* Upstream anomaly telemetry card */
     .anom-grid {
       display: grid;
