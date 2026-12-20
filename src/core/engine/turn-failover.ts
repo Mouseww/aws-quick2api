@@ -10,7 +10,20 @@ import type { ExecutionModeTag } from "../../services/usage-tracker.js";
 import type { UpstreamKeyPool } from "../key-pool.js";
 import { jsonStringUtf8Bytes } from "../media-utils.js";
 import { RequestAttachmentCache } from "../request-attachment-cache.js";
+import {
+  isAutoRecoverableCloudBlock,
+  isCloudBlockAutoRetryEnabled,
+  isCloudBlockFreeHandEnabled,
+  isOpusFamilyModel,
+  resolveFreeHandModel,
+} from "../stream/cloud-block-recovery.js";
 import { isCloudWebFetchTool, type CloudToolBlockedError } from "../stream/cloud-tool-guard.js";
+import {
+  buildFreeHandInstruction,
+  deterministicCompactTranscript,
+  parseFreeHandOutput,
+  type FreeHandResult,
+} from "../stream/free-hand.js";
 import {
   CLEAN_CLIENT_CONTENT_FILTER_MESSAGE,
   isClientSafeFilterErrorEnabled,
@@ -160,6 +173,7 @@ export async function* executeTurnWithPoolCore(
   let retriedSoftRefusal = false;
   let retriedCloudHijack = false;
   let retriedCloudSandboxBlock = false;
+  let freeHandCompactedForCloudBlock = false;
   const recoveryEvents: TurnRecoveryEventTag[] = [];
   let lastExecMetaSnapshot: TurnExecMeta | undefined;
   const recordRecoveryEvent = (tag: TurnRecoveryEventTag): void => {
@@ -607,26 +621,40 @@ export async function* executeTurnWithPoolCore(
           }
         }
 
-        // Stage 3b: Plain-chat 1-shot UX recovery when upstream spontaneously tries a blocked
-        // cloud sandbox tool (e.g. `run_python` for simple arithmetic) before emitting text.
-        // Path-traversal / unverified-result violations set `retryablePlainChat = false` and never retry.
+        // Stage 3b: Auto-recover from a blocked cloud tool (e.g. `run_python` for simple arithmetic,
+        // or an unverified/intermediate cloud tool result on a client-tool turn) before emitting any
+        // client text, instead of leaking the raw `cloud_tool_blocked` error to the client. Covers
+        // `sandbox_tool`, `unverified_result`, `intermediate_chunk`, and reason-less `cloud_tool_blocked`
+        // errors. Explicit directory-traversal / SSRF / `file://` `path_violation` errors are a security
+        // fail-closed boundary and are NEVER retried (see `isAutoRecoverableCloudBlock`).
         const cloudBlockErr = gwErr as CloudToolBlockedError;
         const hasActiveClientToolsForTurn = turn.tools.length > 0 && turn.toolChoice !== "none";
         if (
-          gwErr.code === "cloud_tool_blocked" &&
-          cloudBlockErr.retryablePlainChat === true &&
-          !hasActiveClientToolsForTurn &&
+          isCloudBlockAutoRetryEnabled() &&
+          isAutoRecoverableCloudBlock(gwErr) &&
           !retriedCloudSandboxBlock &&
+          // A client-tool turn that already burned its `isHijackRetry` shot in Stage 3 would just
+          // replay the exact same retry shape here, so skip the duplicate dial (Stage 3c FreeHand
+          // compaction can still run below with a genuinely different context).
+          !(hasActiveClientToolsForTurn && retriedCloudHijack) &&
           (!hasEmittedClientText || !turn.stream) &&
           !turn.signal?.aborted
         ) {
           retriedCloudSandboxBlock = true;
-          recordRecoveryEvent("cloud_hijack_retry");
+          // Plain-chat turns keep the existing `cloud_hijack_retry` tag for UI/telemetry continuity;
+          // client-tool turns (which retry via `isHijackRetry` instead of `forceDisableCloudToolsNote`)
+          // get their own tag so the two retry shapes stay distinguishable downstream.
+          const recoveryTag: TurnRecoveryEventTag = hasActiveClientToolsForTurn
+            ? "cloud_tool_blocked_retry"
+            : "cloud_hijack_retry";
+          recordRecoveryEvent(recoveryTag);
           console.warn(
             JSON.stringify({
               event: "cloud_sandbox_plain_chat_retry",
               slotId: lease.slotId,
               tool: cloudBlockErr.cloudToolName || "unknown",
+              reasonKind: cloudBlockErr.reasonKind || "unknown",
+              hasActiveClientTools: hasActiveClientToolsForTurn,
             }),
           );
           try {
@@ -637,7 +665,9 @@ export async function* executeTurnWithPoolCore(
               attachmentCache,
               expectedWarmGeneration,
               forceColdReplay: true,
-              forceDisableCloudToolsNote: true,
+              ...(hasActiveClientToolsForTurn
+                ? { isHijackRetry: true }
+                : { forceDisableCloudToolsNote: true }),
               suppressRoutedHeader: routedHeaderState.emitted,
               prependThinkingRetrySeparator: Boolean(turn.stream && hasEmittedThinking),
               onRecoveryEvent: recordRecoveryEvent,
@@ -652,6 +682,70 @@ export async function* executeTurnWithPoolCore(
             disarmFlushEarly();
             err = sandboxRetryErr;
             gwErr = mapSdkError(sandboxRetryErr);
+          }
+        }
+
+        // Stage 3c: If the Stage 3b retry above still failed (or never ran) with an auto-recoverable
+        // blocked cloud tool AND this turn targets an opus-family model, let a cheap Haiku-class model
+        // ("FreeHand") strip/condense the conversation transcript ONCE to shrink context and improve
+        // adherence to the platform-injected system prompt, then retry ONE last time. This never
+        // mutates ANY `systemPrompt*` field (nor images/files/tools) — only `fullTranscriptText` is
+        // rewritten, and only after a successful (model or deterministic) compaction.
+        if (
+          isAutoRecoverableCloudBlock(gwErr) &&
+          isCloudBlockFreeHandEnabled() &&
+          !freeHandCompactedForCloudBlock &&
+          isOpusFamilyModel(activeTurn.requestedModel) &&
+          (!hasEmittedClientText || !turn.stream) &&
+          !turn.signal?.aborted
+        ) {
+          freeHandCompactedForCloudBlock = true;
+          const freeHand = await runFreeHandCompaction({
+            deps,
+            turn: activeTurn,
+            lease,
+            isIncognito,
+            keyPool,
+            signal: turn.signal,
+          });
+          if (freeHand.compacted || freeHand.savedChars > 0) {
+            activeTurn = { ...activeTurn, fullTranscriptText: freeHand.transcript };
+            turn.fullTranscriptText = freeHand.transcript;
+            recordRecoveryEvent("cloud_freehand_retry");
+            console.warn(
+              JSON.stringify({
+                event: "cloud_block_freehand_retry",
+                slotId: lease.slotId,
+                model: activeTurn.requestedModel,
+                savedChars: freeHand.savedChars,
+              }),
+            );
+            try {
+              if (!turn.stream && (hasEmittedClientText || hasEmittedThinking)) {
+                yield resetBufferedNonStreamState();
+              }
+              yield* runLeaseAttempt({
+                attachmentCache,
+                expectedWarmGeneration,
+                forceColdReplay: true,
+                ...(hasActiveClientToolsForTurn
+                  ? { isHijackRetry: true }
+                  : { forceDisableCloudToolsNote: true }),
+                suppressRoutedHeader: routedHeaderState.emitted,
+                prependThinkingRetrySeparator: Boolean(turn.stream && hasEmittedThinking),
+                onRecoveryEvent: recordRecoveryEvent,
+                onOobArchiveUsed: () => {
+                  lastAttemptUsedOob = true;
+                },
+              });
+              markTurnSuccess();
+              deps.scheduleStandbyWarmup(keyPool, lease.slotId, 300, { ignoreBackoff: true });
+              return;
+            } catch (freeHandRetryErr) {
+              disarmFlushEarly();
+              err = freeHandRetryErr;
+              gwErr = mapSdkError(freeHandRetryErr);
+            }
           }
         }
 
@@ -1101,3 +1195,85 @@ export async function* executeTurnWithPoolCore(
     unsubscribeGroupRename?.();
   }
 }
+
+/**
+ * Runs the Stage 3c "FreeHand" transcript compaction: asks a cheap Haiku-class model
+ * (`resolveFreeHandModel()`) to strip/condense `turn.fullTranscriptText`, falling back to the
+ * deterministic compactor when the model is skipped, errors, or returns unusable output. Never
+ * throws - any failure is swallowed and logged, then resolved via the deterministic fallback so a
+ * compaction attempt can never make the turn less available than before it ran.
+ */
+async function runFreeHandCompaction(params: {
+  deps: TurnFailoverDeps;
+  turn: ParsedProtocolTurn;
+  lease: ReturnType<UpstreamKeyPool["leaseKey"]>;
+  isIncognito: boolean;
+  keyPool: UpstreamKeyPool;
+  signal?: AbortSignal;
+}): Promise<FreeHandResult> {
+  const { deps, turn: sourceTurn, lease, isIncognito, keyPool, signal } = params;
+  const sourceTranscript = sourceTurn.fullTranscriptText || "";
+  if (sourceTranscript.length < 2000) {
+    return { transcript: sourceTranscript, compacted: false, savedChars: 0 };
+  }
+
+  try {
+    const freeHandModel = resolveFreeHandModel();
+    const synthetic: ParsedProtocolTurn = {
+      ...sourceTurn,
+      requestedModel: freeHandModel,
+      tools: [],
+      toolChoice: "none",
+      trailingToolResults: [],
+      trailingImages: undefined,
+      trailingUserText: undefined,
+      files: undefined,
+      incrementalFiles: undefined,
+      images: [],
+      incrementalImages: undefined,
+      nativeSdkTools: [],
+      structuredOutputPrompt: undefined,
+      stream: false,
+      fullTranscriptText: buildFreeHandInstruction(sourceTranscript),
+      incrementalUserText: undefined,
+      systemPrompt: undefined,
+      systemPromptStable: undefined,
+      systemPromptInitialMid: undefined,
+      systemPromptPerTurn: undefined,
+      hasToolResults: false,
+      messageCount: 1,
+      signal,
+    };
+
+    let collected = "";
+    for await (const ev of deps.executeTurnWithLease(
+      synthetic,
+      lease,
+      isIncognito,
+      undefined,
+      undefined,
+      keyPool,
+      { forceColdReplay: true },
+      false,
+    )) {
+      if (ev.type === "text") collected += ev.text;
+    }
+
+    const parsed = parseFreeHandOutput(collected);
+    if (parsed) {
+      const savedChars = Math.max(0, sourceTranscript.length - parsed.length);
+      return { transcript: parsed, compacted: true, savedChars, usedModel: freeHandModel };
+    }
+  } catch (freeHandErr) {
+    console.warn(
+      JSON.stringify({
+        event: "cloud_block_freehand_failed",
+        reason: freeHandErr instanceof Error ? freeHandErr.message.slice(0, 200) : String(freeHandErr),
+      }),
+    );
+  }
+
+  const fallback = deterministicCompactTranscript(sourceTranscript);
+  return { transcript: fallback.transcript, compacted: fallback.changed, savedChars: fallback.savedChars };
+}
+

@@ -15,7 +15,11 @@ export type CloudToolBlockReasonKind =
   | "sandbox_tool"
   | "path_violation"
   | "unverified_result"
-  | "intermediate_chunk";
+  | "intermediate_chunk"
+  /** Cross-session / foreign-tenant ownership mismatch (never auto-retried: protocol security boundary). */
+  | "cross_session"
+  /** Duplicate/mismatched/ambiguous tool frames (protocol integrity; never auto-retried). */
+  | "protocol_violation";
 
 export type CloudToolBlockedError = GatewayError & {
   retryablePlainChat?: boolean;
@@ -1008,7 +1012,7 @@ export class CloudToolGuard {
         action: "block",
         toolName: norm || existingEntry.toolName || "unknown",
         reason: `Blocked duplicate cloud tool start for key '${key}' ('${norm || "unknown"}' vs '${existingEntry.toolName}') for multi-tenant isolation.`,
-        reasonKind: "unverified_result",
+        reasonKind: "protocol_violation",
         retryablePlainChat: false,
       };
     }
@@ -1099,7 +1103,7 @@ export class CloudToolGuard {
         action: "block",
         toolName: norm || existing.toolName || "unknown",
         reason: `Blocked mismatched cloud tool arguments for tool_id '${cleanId}' ('${norm || "unknown"}' vs '${existing.toolName}') for multi-tenant isolation.`,
-        reasonKind: "unverified_result",
+        reasonKind: "protocol_violation",
         retryablePlainChat: false,
       };
     }
@@ -1116,7 +1120,7 @@ export class CloudToolGuard {
           action: "block",
           toolName: explicitNorm,
           reason: `Blocked ambiguous unnamed arguments for concurrent cloud tool '${explicitNorm}' for multi-tenant isolation.`,
-          reasonKind: "unverified_result",
+          reasonKind: "protocol_violation",
           retryablePlainChat: false,
         };
       }
@@ -1243,11 +1247,14 @@ export class CloudToolGuard {
 
     if (!norm || !this.isAttachmentToolAllowedForThread(norm)) {
       const displayName = norm || "unknown";
+      // A `tool_arguments` frame with no tool name at all is a protocol-integrity violation (ambiguous
+      // anonymous arguments), not a plain "upstream called its own cloud tool" case, so it must never be
+      // auto-retried: a retry would just re-dial the same ambiguous frame.
       return {
         action: "block",
         toolName: displayName,
         reason: `Blocked built-in cloud workspace tool '${displayName}' for multi-tenant isolation. / 为保障多租户安全隔离，网关已拦截上游云端沙盒工具 '${displayName}'。`,
-        reasonKind: "sandbox_tool",
+        reasonKind: norm ? "sandbox_tool" : "protocol_violation",
         retryablePlainChat: !entry,
       };
     }
@@ -1394,7 +1401,7 @@ export class CloudToolGuard {
         action: "block",
         toolName: explicitNorm || existing.toolName || "unknown",
         reason: `Blocked mismatched cloud tool result for tool_id '${cleanId}' ('${explicitNorm || "unknown"}' vs '${existing.toolName}') for multi-tenant isolation.`,
-        reasonKind: "unverified_result",
+        reasonKind: "protocol_violation",
         retryablePlainChat: false,
       };
     }

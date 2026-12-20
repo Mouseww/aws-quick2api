@@ -645,11 +645,11 @@ export async function* runNativeStreamLoop(
       (cleanRootId && !ownThreadIds.has(cleanRootId))
     ) {
       failAndRetire(
-        new GatewayError(
-          "Blocked cross-session native tool call: missing or mismatched session/outpost ownership.",
-          403,
-          "cloud_tool_blocked",
-        ),
+        createCloudToolBlockedError({
+          reason: "Blocked cross-session native tool call: missing or mismatched session/outpost ownership.",
+          reasonKind: "cross_session",
+          retryablePlainChat: false,
+        }),
         true,
       );
       return;

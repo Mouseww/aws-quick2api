@@ -29,6 +29,8 @@ export type TurnRecoveryEventTag =
   | "content_filter_model_fallback"
   | "content_filter_refusal_response"
   | "cloud_hijack_retry"
+  | "cloud_tool_blocked_retry"
+  | "cloud_freehand_retry"
   | "soft_refusal_retry"
   | "native_tool_salvage"
   | "approval_auto_denied"
@@ -44,6 +46,8 @@ export const VALID_RECOVERY_EVENT_TAGS: ReadonlySet<TurnRecoveryEventTag> = new 
   "content_filter_model_fallback",
   "content_filter_refusal_response",
   "cloud_hijack_retry",
+  "cloud_tool_blocked_retry",
+  "cloud_freehand_retry",
   "soft_refusal_retry",
   "native_tool_salvage",
   "approval_auto_denied",

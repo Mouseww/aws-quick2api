@@ -255,6 +255,7 @@ See [.env.example](./.env.example) for the full template. Most setups only need 
 | `WARM_SESSION_TTL_MS` / `PARKED_WS_IDLE_TTL_MS` / `MAX_WARM_SESSIONS` | `3600000` / `3600000` / `256` | Warm session cache & parked 16-thread WS keepalive TTL (60 min direct OAuth; capped at 25 min for proxied/Cookie accounts) |
 | `TASK_LANE_STATEFUL` / `TASK_LANE_AUTO_CLEANUP` / `TASK_LANE_ANCHOR_NAME` | `true` / `true` / `q2a-opus-anchor` | Experimental `quick-opus55` state & cleanup controls (**note: auto-cleanup also empties the account's cloud trash on AWS Quick**) |
 | `TASK_LANE_ANCHOR_PROMPT` / `TASK_LANE_TOOL_SPEC_EVERY` / `PROACTIVE_WORKSPACE_TOOLS` / `TOOL_BRIDGE_EXTRA_NOTE` | default / `6` / `true` / - | Optional prompt & tool-bridge strategy overrides (all hot-configurable in Console → **Routing & Strategy**) |
+| `CLOUD_BLOCK_AUTO_RETRY` / `CLOUD_BLOCK_FREEHAND` / `CLOUD_BLOCK_FREEHAND_MODEL` | `true` / `true` / `quick-fast` | When upstream spontaneously invokes a blocked cloud tool (`403 cloud_tool_blocked`), silently retry once with cloud tools suppressed; if that still fails on an opus-family model (e.g. `quick-opus55`), compact the transcript with a cheap model and retry one last time (path-traversal/SSRF-class blocks are never retried) |
 | `AWS_QUICK_LOCALE` / `AWS_QUICK_APP_VERSION` | `en-US` / `1.2.4759` | Upstream locale and desktop version header override |
 | `UPDATE_CHECK_REPO` / `DISABLE_SELF_UPDATE` | `Mouseww/aws-quick2api` / `false` | Release check repo (`off` to disable) and toggle to disable Web Console self-update endpoints |
 
