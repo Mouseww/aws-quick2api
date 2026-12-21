@@ -268,6 +268,7 @@ export function loadConfigFromEnv(
     incognitoMode: parseBoolEnv(env.INCOGNITO, true),
     allowCloudSandboxTools: parseBoolEnv(env.ALLOW_CLOUD_SANDBOX_TOOLS, false),
     nativeNoToolsMode: parseBoolEnv(env.NATIVE_NO_TOOLS_MODE, false),
+    usageExcludeUpstreamPrompt: parseBoolEnv(env.USAGE_EXCLUDE_UPSTREAM_PROMPT, false),
     redactUpstreamAccountPii: parseBoolEnv(env.REDACT_UPSTREAM_ACCOUNT_PII, true),
     taskLaneEnabled: parseBoolEnv(env.TASK_LANE_ENABLED, false),
     taskLaneStateful: parseBoolEnv(env.TASK_LANE_STATEFUL, true),

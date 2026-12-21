@@ -304,6 +304,12 @@ export interface GatewayConfig {
    */
   nativeNoToolsMode?: boolean;
   /**
+   * Usage statistics exclude the upstream platform's own prompt/tool base (`USAGE_EXCLUDE_UPSTREAM_PROMPT`, default false).
+   * When true, the `usage` returned to clients reports the caller-content input token estimate
+   * (`turn.estimatedInputTokens`) instead of the upstream total input (which includes the platform's fixed prompt/schema).
+   */
+  usageExcludeUpstreamPrompt?: boolean;
+  /**
    * Per-slot streaming upstream account PII redactor (`REDACT_UPSTREAM_ACCOUNT_PII`, default true):
    * dynamically redacts the currently leased upstream AWS Quick account's `email`, 12-digit `accountId`,
    * and high-distinctiveness `name` from assistant text/thinking/tool arguments (with caller-echo exemption).

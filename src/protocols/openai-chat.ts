@@ -423,7 +423,7 @@ export const openAiChatAdapter: ProtocolAdapter = {
       model: turn.requestedModel,
       ...(metrics.resolvedModel ? { system_fingerprint: metrics.resolvedModel } : {}),
       choices: [{ index: 0, message, finish_reason: finishReason }],
-      usage: formatOpenAiUsageObject(metrics)
+      usage: formatOpenAiUsageObject(metrics, turn.estimatedInputTokens)
     };
   },
   async *streamSse(events, turn) {
@@ -536,7 +536,7 @@ export const openAiChatAdapter: ProtocolAdapter = {
           yield makeChunk({}, ev.stopReason === "stop_sequence" ? "stop" : ev.stopReason);
         }
         if (turn.includeStreamUsage) {
-          yield makeChunk({}, null, formatOpenAiUsageObject(lastMetrics ?? fallbackMetrics()));
+          yield makeChunk({}, null, formatOpenAiUsageObject(lastMetrics ?? fallbackMetrics(), turn.estimatedInputTokens));
         }
       }
     }
@@ -544,7 +544,7 @@ export const openAiChatAdapter: ProtocolAdapter = {
       if (!sentRole) yield makeChunk({ role: "assistant", content: "" });
       yield makeChunk({}, sentToolCall ? "tool_calls" : "stop");
       if (turn.includeStreamUsage) {
-        yield makeChunk({}, null, formatOpenAiUsageObject(lastMetrics ?? fallbackMetrics()));
+        yield makeChunk({}, null, formatOpenAiUsageObject(lastMetrics ?? fallbackMetrics(), turn.estimatedInputTokens));
       }
     }
     yield "data: [DONE]\n\n";

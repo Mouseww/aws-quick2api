@@ -26,6 +26,7 @@ import { parseStopSequences } from "../core/stop-sequence-matcher.js";
 import { formatHistoryToolCall } from "../core/tool-bridge.js";
 import { resolveKnownModelId, resolveModelSelection } from "../services/model-catalog.js";
 import { appendStructuredTurnBlocks, buildStructuredOutputBridgePrompt, dedupeSupersededMidSystemNotices, officialErrorType, requireModelField, collectTurnEvents, toolRecoverySetsForTurn, estimateImageTokens, isRecord, parseDataUrlOrRemoteImage, type ProtocolAdapter } from "./common.js";
+import { isUsageExcludeUpstreamPromptEnabled } from "./openai-shared.js";
 
 function flattenAnthropicSystem(system: unknown): string | undefined {
   if (typeof system === "string") return system.trim() || undefined;
@@ -910,6 +911,15 @@ export function stabilizeAnthropicUsage(
       highWaterPrompt: effectiveTotal,
       updatedAt: now,
     });
+  }
+
+  if (isUsageExcludeUpstreamPromptEnabled()) {
+    return {
+      input_tokens: estimated,
+      output_tokens: outputTokens,
+      cache_read_input_tokens: 0,
+      cache_creation_input_tokens: 0,
+    };
   }
 
   return {

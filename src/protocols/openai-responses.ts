@@ -35,6 +35,7 @@ import {
   type ProtocolAdapter,
 } from "./common.js";
 import {
+  clientInputUsage,
   extractContentParts,
   filterOpenAiToolsByAllowedTools,
   parseOpenAiToolChoice,
@@ -703,7 +704,7 @@ export const openAiResponsesAdapter: ProtocolAdapter = {
       }
     }
 
-    const totalInput = metrics.inputTokens + metrics.cacheReadTokens + metrics.cacheWriteTokens;
+    const { totalInput, cachedTokens } = clientInputUsage(metrics, turn.estimatedInputTokens);
     const incompleteReason =
       stopReason === "length"
         ? "max_output_tokens"
@@ -723,7 +724,7 @@ export const openAiResponsesAdapter: ProtocolAdapter = {
         input_tokens: totalInput,
         output_tokens: metrics.outputTokens,
         total_tokens: totalInput + metrics.outputTokens,
-        input_tokens_details: { cached_tokens: metrics.cacheReadTokens },
+        input_tokens_details: { cached_tokens: cachedTokens },
         output_tokens_details: { reasoning_tokens: metrics.reasoningTokens ?? 0 }
       }
     };
@@ -1121,7 +1122,7 @@ export const openAiResponsesAdapter: ProtocolAdapter = {
       }
     }
 
-    const totalInput = metrics.inputTokens + metrics.cacheReadTokens + metrics.cacheWriteTokens;
+    const { totalInput, cachedTokens } = clientInputUsage(metrics, turn.estimatedInputTokens);
     const incompleteReason =
       finalStopReason === "length"
         ? "max_output_tokens"
@@ -1136,7 +1137,7 @@ export const openAiResponsesAdapter: ProtocolAdapter = {
           input_tokens: totalInput,
           output_tokens: metrics.outputTokens,
           total_tokens: totalInput + metrics.outputTokens,
-          input_tokens_details: { cached_tokens: metrics.cacheReadTokens },
+          input_tokens_details: { cached_tokens: cachedTokens },
           output_tokens_details: { reasoning_tokens: metrics.reasoningTokens ?? 0 }
         }
       })

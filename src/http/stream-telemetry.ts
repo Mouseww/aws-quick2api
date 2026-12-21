@@ -143,6 +143,7 @@ export async function* tapStreamWithLedger(
       ...(trace?.thinkingEffort && trace.thinkingEffort !== "off" ? { thinkingEffort: trace.thinkingEffort } : {}),
       ...(trace && trace.outputChars > 0 ? { outputChars: trace.outputChars } : {}),
       ...(trace && trace.transcriptTotalChars > 0 ? { transcriptTotalChars: trace.transcriptTotalChars } : {}),
+      ...(typeof trace?.contentInputTokens === "number" ? { contentInputTokens: trace.contentInputTokens } : {}),
       ok: status < 400,
       status,
       durationMs: Date.now() - info.meta.startedAt,

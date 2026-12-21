@@ -1645,7 +1645,7 @@ export const DASHBOARD_CLIENT_CORE_SCRIPT = `    function applyTheme(t) {
         ? (tr("成功率 ", "Success ") + pctNum.toFixed(1) + "%" + latSuffix)
         : "";
       $("ovTok").innerHTML = tokSpan(t.totalTokens);
-      $("ovTokSub").textContent = tr("入 ", "In ") + fmtTok(t.inputTokens) + tr(" · 缓 ", " · Cache ") + fmtTok(t.cacheReadTokens) + tr(" · 出 ", " · Out ") + fmtTok(t.outputTokens);
+      $("ovTokSub").textContent = tr("入 ", "In ") + fmtTok(t.inputTokens) + tr(" · 缓 ", " · Cache ") + fmtTok(t.cacheReadTokens) + tr(" · 出 ", " · Out ") + fmtTok(t.outputTokens) + tr(" · 有效入 ", " · Eff-In ") + fmtTok(t.contentInputTokens || 0);
       $("ovCache").textContent = (t.cacheHitRatePercent || 0) + "%";
       if (o.runtime) renderWarmPoolCard(o.runtime, o.keyPool);
       renderRuntimePulse(o.runtimeMemory, lastConsoleData);

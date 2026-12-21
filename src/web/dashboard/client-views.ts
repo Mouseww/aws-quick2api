@@ -418,6 +418,7 @@ export const DASHBOARD_CLIENT_VIEWS_SCRIPT = `    // ==================== REQUES
         tr('缓存读 ', 'Cache ') + fmtTok(m.cacheReadTokens),
         ...(Number(m.cacheWriteTokens || 0) > 0 ? [tr('缓写 ', 'Write ') + fmtTok(m.cacheWriteTokens)] : []),
         tr('输出 ', 'Out ') + fmtTok(m.outputTokens),
+        ...(typeof d.contentInputTokens === "number" ? [tr('有效入 ', 'Eff-In ') + fmtTok(d.contentInputTokens)] : []),
         ...(Number(m.reasoningTokens || 0) > 0 ? [tr('思考 ', 'Reason ') + fmtTok(m.reasoningTokens)] : []),
       ];
       const toolBridgeRowHtml = d.toolBridge

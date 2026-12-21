@@ -14,6 +14,8 @@ export interface LedgerCounters {
   inputTokens: number;
   cacheReadTokens: number;
   outputTokens: number;
+  /** Estimated caller-content input tokens (excludes the upstream platform's own prompt/tool base). */
+  contentInputTokens: number;
 }
 
 interface Bucket extends LedgerCounters {
@@ -69,6 +71,8 @@ export interface LedgerRecord {
   cacheReadTokens: number;
   cacheWriteTokens?: number;
   outputTokens: number;
+  /** Estimated caller-content input tokens (excludes the upstream platform's own prompt/tool base). */
+  contentInputTokens?: number;
 }
 
 export type LedgerRange = "today" | "7d" | "30d";
@@ -80,13 +84,14 @@ const FLUSH_DEBOUNCE_MS = 60_000;
 const RECENT_LIMIT = 100;
 const UNKNOWN = "-";
 
-const zero = (): LedgerCounters => ({ requests: 0, errors: 0, inputTokens: 0, cacheReadTokens: 0, outputTokens: 0 });
+const zero = (): LedgerCounters => ({ requests: 0, errors: 0, inputTokens: 0, cacheReadTokens: 0, outputTokens: 0, contentInputTokens: 0 });
 const add = (t: LedgerCounters, r: LedgerCounters): void => {
   t.requests += r.requests;
   t.errors += r.errors;
   t.inputTokens += r.inputTokens;
   t.cacheReadTokens += r.cacheReadTokens;
   t.outputTokens += r.outputTokens;
+  t.contentInputTokens += r.contentInputTokens;
 };
 const totalTokens = (c: LedgerCounters): number => c.inputTokens + c.cacheReadTokens + c.outputTokens;
 
@@ -148,6 +153,7 @@ export class UsageLedger {
     b.inputTokens += rec.inputTokens;
     b.cacheReadTokens += rec.cacheReadTokens;
     b.outputTokens += rec.outputTokens;
+    b.contentInputTokens += rec.contentInputTokens || 0;
     this.markDirty();
   }
 
@@ -211,6 +217,8 @@ export class UsageLedger {
       totals: {
         ...totals,
         totalTokens: totalTokens(totals),
+        /** Input + output excluding the upstream platform's own prompt/tool base. */
+        effectiveTotalTokens: totals.contentInputTokens + totals.outputTokens,
         cacheHitRatePercent: promptTokens > 0 ? Number(((totals.cacheReadTokens / promptTokens) * 100).toFixed(1)) : 0
       },
       byModel: rank(byModel, 8),
@@ -374,6 +382,7 @@ export class UsageLedger {
           inputTokens: Number.isFinite(b.inputTokens) ? b.inputTokens : 0,
           cacheReadTokens: Number.isFinite(b.cacheReadTokens) ? b.cacheReadTokens : 0,
           outputTokens: Number.isFinite(b.outputTokens) ? b.outputTokens : 0,
+          contentInputTokens: Number.isFinite(b.contentInputTokens) ? b.contentInputTokens : 0,
         };
         const key = `${b.hour}|${b.model}|${b.routedModel || ""}|${b.key}|${ip}|${b.account}`;
         const existing = this.buckets.get(key);

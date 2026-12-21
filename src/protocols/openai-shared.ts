@@ -419,13 +419,36 @@ export function resolveStructuredOptionsAndValidate(body: Record<string, unknown
   return structuredPrompt;
 }
 
-export function formatOpenAiUsageObject(m: TurnTokenMetrics): Record<string, unknown> {
-  const promptTotal = m.inputTokens + m.cacheReadTokens + m.cacheWriteTokens;
+export function isUsageExcludeUpstreamPromptEnabled(): boolean {
+  return process.env.USAGE_EXCLUDE_UPSTREAM_PROMPT?.trim().toLowerCase() === "true";
+}
+
+/**
+ * Client-facing input token count. Normally the upstream total input (uncached + cacheRead + cacheWrite),
+ * which includes the upstream platform's own fixed system prompt / tool schema base. When
+ * `USAGE_EXCLUDE_UPSTREAM_PROMPT=true`, this is replaced by the caller-content estimate
+ * (`turn.estimatedInputTokens`) so the upstream prompt base is subtracted from what the client sees.
+ */
+export function clientInputUsage(
+  m: TurnTokenMetrics,
+  estimatedContentInputTokens?: number,
+): { totalInput: number; cachedTokens: number } {
+  if (isUsageExcludeUpstreamPromptEnabled() && typeof estimatedContentInputTokens === "number") {
+    return { totalInput: Math.max(1, Math.floor(estimatedContentInputTokens)), cachedTokens: 0 };
+  }
   return {
-    prompt_tokens: promptTotal,
+    totalInput: m.inputTokens + m.cacheReadTokens + m.cacheWriteTokens,
+    cachedTokens: m.cacheReadTokens,
+  };
+}
+
+export function formatOpenAiUsageObject(m: TurnTokenMetrics, estimatedContentInputTokens?: number): Record<string, unknown> {
+  const { totalInput, cachedTokens } = clientInputUsage(m, estimatedContentInputTokens);
+  return {
+    prompt_tokens: totalInput,
     completion_tokens: m.outputTokens,
-    total_tokens: promptTotal + m.outputTokens,
-    prompt_tokens_details: { cached_tokens: m.cacheReadTokens },
+    total_tokens: totalInput + m.outputTokens,
+    prompt_tokens_details: { cached_tokens: cachedTokens },
     ...(m.reasoningTokens !== undefined
       ? { completion_tokens_details: { reasoning_tokens: m.reasoningTokens } }
       : {})

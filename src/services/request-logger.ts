@@ -113,6 +113,9 @@ export interface RequestTraceSummary {
   hasThinking: boolean;
   upstreamSentChars: number;
   transcriptTotalChars: number;
+  /** Estimated input tokens of what the gateway actually sent (caller system prompt + transcript),
+   *  EXCLUDING the upstream platform's own fixed system prompt / tool schema base. Rough chars/4 estimate. */
+  contentInputTokens?: number;
   outputChars: number;
   metrics?: TurnTokenMetrics;
 }
@@ -230,6 +233,7 @@ export class RequestTraceLogger {
       upstreamSentChars: turn.fullTranscriptText.length + (turn.systemPrompt?.length ?? 0),
       fullPromptChars: turn.fullTranscriptText.length + (turn.systemPrompt?.length ?? 0),
       transcriptTotalChars: turn.fullTranscriptText.length,
+      contentInputTokens: Math.max(1, Math.round(turn.estimatedInputTokens || 0)),
       outputChars: 0,
       messageCount: typeof turn.messageCount === "number" ? turn.messageCount : countMessages(turn.rawBody),
       imageCount: turn.images.length,
@@ -601,6 +605,7 @@ export class RequestTraceLogger {
           hasThinking: Boolean(r.hasThinking),
           upstreamSentChars: typeof r.upstreamSentChars === "number" ? r.upstreamSentChars : 0,
           transcriptTotalChars: typeof r.transcriptTotalChars === "number" ? r.transcriptTotalChars : 0,
+          contentInputTokens: typeof r.contentInputTokens === "number" ? r.contentInputTokens : 0,
           outputChars: typeof r.outputChars === "number" ? r.outputChars : 0,
           ...(r.metrics && typeof r.metrics === "object" && !Array.isArray(r.metrics) ? { metrics: r.metrics } : {}),
           messageCount: typeof r.messageCount === "number" ? r.messageCount : 0,
