@@ -14,6 +14,14 @@ export interface ThreadAttachmentRef {
 export type CloudToolBlockReasonKind =
   | "sandbox_tool"
   | "path_violation"
+  /**
+   * Benign out-of-scope path: upstream pointed a cloud file tool (`file_read`/`ripgrep`/etc.) at an
+   * ordinary path outside this session's attachments (e.g. a plain repo-relative path, or simply no
+   * path argument at all) with no traversal/SSRF/cross-session/malicious indicator. Safe to
+   * auto-retry (Stage 3b/3c: suppress cloud tools, FreeHand-compact if needed). Distinct from
+   * `path_violation`, which is a real attack shape and is NEVER auto-retried.
+   */
+  | "out_of_scope_path"
   | "unverified_result"
   | "intermediate_chunk"
   /** Cross-session / foreign-tenant ownership mismatch (never auto-retried: protocol security boundary). */
@@ -1313,11 +1321,13 @@ export class CloudToolGuard {
 
     if (pathCandidates.length === 0) {
       if (entry) entry.status = "blocked";
+      // Upstream simply forgot to pass a path argument -- benign (no attack indicator possible with
+      // zero candidates), so classify as the auto-retryable `out_of_scope_path`, not `path_violation`.
       return {
         action: "block",
         toolName: norm,
         reason: `Blocked cloud file tool '${norm}' because no explicit current-turn attachment path was specified. / 云端文件工具 '${norm}' 未指定当前会话附件路径，已安全拦截。`,
-        reasonKind: "path_violation",
+        reasonKind: "out_of_scope_path",
         retryablePlainChat: false,
         retryableClientToolHijack: true,
       };
@@ -1351,7 +1361,10 @@ export class CloudToolGuard {
           action: "block",
           toolName: norm,
           reason: `Blocked cloud file tool '${norm}' attempting to access a path outside this session's attachments. / 检测到越界访问非本会话附件路径，已安全拦截 '${norm}'。`,
-          reasonKind: "path_violation",
+          // Benign out-of-scope path (plain repo-relative path, no traversal/SSRF/cross-session
+          // indicator) is auto-retryable; anything carrying a malicious/cloud-path indicator stays the
+          // real `path_violation` security boundary and is never retried.
+          reasonKind: innocentLocalRepoPath ? "out_of_scope_path" : "path_violation",
           retryablePlainChat: retryableInnocentPlainChatFilePath,
           retryableClientToolHijack: innocentLocalRepoPath,
         };

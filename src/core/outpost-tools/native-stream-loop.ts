@@ -850,8 +850,12 @@ export async function* runNativeStreamLoop(
             ? cloudToolGuard.onToolArguments(toolId, toolName, rawCloudArgs)
             : cloudToolGuard.onToolResult(toolId, toolName, payload);
       if (decision.action === "block") {
+        // Benign out-of-scope local path (no traversal/SSRF/cross-session indicator) is the only
+        // case `retryableClientToolHijack` pairs with for a path-shaped block; `path_violation` is
+        // the real attack boundary and never carries `retryableClientToolHijack: true` (see
+        // `cloud-tool-guard.ts`'s `out_of_scope_path` vs `path_violation` classification).
         const isHarmlessLocalPathHijack =
-          decision.reasonKind === "path_violation" && decision.retryableClientToolHijack === true;
+          decision.reasonKind === "out_of_scope_path" && decision.retryableClientToolHijack === true;
         const isHarmlessUiReactionHijack =
           RETRYABLE_NATIVE_UI_REACTION_TOOLS.has((decision.toolName || "").trim().toLowerCase());
         if ((isHarmlessLocalPathHijack || isHarmlessUiReactionHijack) && !hasEmittedClientTextOrTool && !isHijackRetry) {

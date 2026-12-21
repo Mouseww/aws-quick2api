@@ -10,6 +10,7 @@ import type { TurnProtocolTracker } from "../turn-protocol-state.js";
 import type { ParsedProtocolTurn } from "../types.js";
 import type { StreamingUiTagSanitizer } from "../ui-tag-sanitizer.js";
 import type { WarmSessionPool } from "../warm-session-pool.js";
+import { isFailClosedReasonKind } from "./cloud-block-recovery.js";
 import {
   type CloudToolBlockedError,
   type CloudToolGuard,
@@ -293,7 +294,7 @@ export function handleCloudToolLifecycleEvent(
             reason: argsDecision.reason,
             reasonKind: argsDecision.reasonKind,
             retryablePlainChat:
-              argsDecision.reasonKind === "path_violation" &&
+              !isFailClosedReasonKind(argsDecision.reasonKind) &&
               argsDecision.retryablePlainChat &&
               (!ctx.getHasEmittedText() || !ctx.turn.stream),
           }),

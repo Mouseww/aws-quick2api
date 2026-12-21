@@ -5,10 +5,14 @@ import {
   isCloudBlockAutoRetryEnabled,
   isCloudBlockFreeHandEnabled,
   isCloudToolBlockedError,
+  isFailClosedReasonKind,
   isOpusFamilyModel,
   resolveFreeHandModel,
 } from "../src/core/stream/cloud-block-recovery.js";
-import { createCloudToolBlockedError } from "../src/core/stream/cloud-tool-guard.js";
+import {
+  createCloudToolBlockedError,
+  type CloudToolBlockReasonKind,
+} from "../src/core/stream/cloud-tool-guard.js";
 import {
   deterministicCompactTranscript,
   parseFreeHandOutput,
@@ -28,8 +32,13 @@ describe("cloud-block-recovery pure predicates", () => {
     assert.equal(isCloudToolBlockedError("cloud_tool_blocked"), false);
   });
 
-  it("isAutoRecoverableCloudBlock: sandbox_tool / unverified_result / intermediate_chunk / no reasonKind -> true", () => {
-    for (const reasonKind of ["sandbox_tool", "unverified_result", "intermediate_chunk"] as const) {
+  it("isAutoRecoverableCloudBlock: sandbox_tool / unverified_result / intermediate_chunk / out_of_scope_path / no reasonKind -> true", () => {
+    for (const reasonKind of [
+      "sandbox_tool",
+      "unverified_result",
+      "intermediate_chunk",
+      "out_of_scope_path",
+    ] as const) {
       const err = createCloudToolBlockedError({ reason: "x", reasonKind });
       assert.equal(isAutoRecoverableCloudBlock(err), true, `reasonKind=${reasonKind}`);
     }
@@ -38,9 +47,22 @@ describe("cloud-block-recovery pure predicates", () => {
     assert.equal(isAutoRecoverableCloudBlock(noReasonKindErr), true);
   });
 
-  it("isAutoRecoverableCloudBlock: path_violation -> false (security fail-closed)", () => {
+  it("isAutoRecoverableCloudBlock: out_of_scope_path -> true (benign out-of-scope path, auto-retryable)", () => {
+    const err = createCloudToolBlockedError({ reason: "no path specified", reasonKind: "out_of_scope_path" });
+    assert.equal(isAutoRecoverableCloudBlock(err), true);
+  });
+
+  it("isAutoRecoverableCloudBlock: path_violation / cross_session / protocol_violation -> false (security fail-closed)", () => {
     const err = createCloudToolBlockedError({ reason: "traversal", reasonKind: "path_violation" });
     assert.equal(isAutoRecoverableCloudBlock(err), false);
+    assert.equal(
+      isAutoRecoverableCloudBlock(createCloudToolBlockedError({ reason: "x", reasonKind: "cross_session" })),
+      false,
+    );
+    assert.equal(
+      isAutoRecoverableCloudBlock(createCloudToolBlockedError({ reason: "x", reasonKind: "protocol_violation" })),
+      false,
+    );
   });
 
   it("isAutoRecoverableCloudBlock: non cloud_tool_blocked 403s -> false", () => {
@@ -101,7 +123,61 @@ describe("cloud-block-recovery pure predicates", () => {
       isAutoRecoverableCloudBlock({ status: 403, code: "cloud_tool_blocked", reasonKind: "unverified_result" }),
       true,
     );
+    assert.equal(
+      isAutoRecoverableCloudBlock({ status: 403, code: "cloud_tool_blocked", reasonKind: "out_of_scope_path" }),
+      true,
+    );
     assert.equal(isAutoRecoverableCloudBlock({ status: 403, code: "cloud_tool_blocked" }), true);
+  });
+
+  it("isFailClosedReasonKind: path_violation / cross_session / protocol_violation -> true, everything else -> false", () => {
+    for (const reasonKind of ["path_violation", "cross_session", "protocol_violation"] as const) {
+      assert.equal(isFailClosedReasonKind(reasonKind), true, `reasonKind=${reasonKind}`);
+    }
+    for (const reasonKind of [
+      "sandbox_tool",
+      "out_of_scope_path",
+      "unverified_result",
+      "intermediate_chunk",
+      undefined,
+    ] as const) {
+      assert.equal(isFailClosedReasonKind(reasonKind), false, `reasonKind=${reasonKind}`);
+    }
+  });
+
+  it("retryablePlainChat gate (cloud-tool-event-handler.ts tool_arguments block): out_of_scope_path is retryable pre-text, path_violation never is", () => {
+    // Mirrors the exact composed expression at `cloud-tool-event-handler.ts`'s `tool_arguments`
+    // block handler: `!isFailClosedReasonKind(reasonKind) && decisionRetryablePlainChat && (!hasEmittedText || !isStreamTurn)`.
+    const computeRetryablePlainChat = (
+      reasonKind: CloudToolBlockReasonKind | undefined,
+      decisionRetryablePlainChat: boolean,
+      hasEmittedText: boolean,
+      isStreamTurn: boolean,
+    ): boolean =>
+      !isFailClosedReasonKind(reasonKind) && decisionRetryablePlainChat && (!hasEmittedText || !isStreamTurn);
+
+    // Benign out-of-scope path, no text emitted yet, decision already says retryable -> true.
+    assert.equal(computeRetryablePlainChat("out_of_scope_path", true, false, true), true);
+    // Same, but on a non-streaming turn even after text was emitted -> still true (`!isStreamTurn`).
+    assert.equal(computeRetryablePlainChat("out_of_scope_path", true, true, false), true);
+    // Benign, but text already emitted on a streaming turn -> false (can't retry mid-stream).
+    assert.equal(computeRetryablePlainChat("out_of_scope_path", true, true, true), false);
+    // Benign, but the underlying decision itself didn't mark it retryable -> false.
+    assert.equal(computeRetryablePlainChat("out_of_scope_path", false, false, true), false);
+
+    // `path_violation` is fail-closed: false no matter what the decision/text/stream flags say.
+    for (const hasEmittedText of [false, true]) {
+      for (const isStreamTurn of [false, true]) {
+        assert.equal(
+          computeRetryablePlainChat("path_violation", true, hasEmittedText, isStreamTurn),
+          false,
+          `path_violation hasEmittedText=${hasEmittedText} isStreamTurn=${isStreamTurn}`,
+        );
+      }
+    }
+    // Same for the other two fail-closed kinds.
+    assert.equal(computeRetryablePlainChat("cross_session", true, false, true), false);
+    assert.equal(computeRetryablePlainChat("protocol_violation", true, false, true), false);
   });
 });
 

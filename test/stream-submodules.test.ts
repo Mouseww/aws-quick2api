@@ -1947,31 +1947,36 @@ describe("src/core/stream/* direct unit tests", () => {
         "block",
       );
 
-      // Adversarial bypass vectors MUST ALL BE BLOCKED with retryablePlainChat=false
-      const evilArgs: Array<[string, unknown]> = [
+      // Adversarial bypass vectors MUST ALL BE BLOCKED with retryablePlainChat=false. Most carry a real
+      // attack shape (traversal/cross-session/system-dir/wildcard/backslash/`file://`) and stay the
+      // fail-closed `path_violation`; two are merely benign non-attacks -- a bare filename that simply
+      // doesn't match any attachment, and a `ripgrep` call that omits `path` entirely -- and are now
+      // classified `out_of_scope_path` (auto-retryable one layer up in `cloud-block-recovery.ts`, though
+      // this guard call still blocks them here either way).
+      const evilArgs: Array<[string, unknown, ("path_violation" | "out_of_scope_path")?]> = [
         ["file_read_image", { path: "../sess-other-9999/attached_files/user_image_001.png" }],
         ["file_read_image", { path: "workspace/attached_files/../../sess-other-9999/attached_files/user_image_001.png" }],
         ["file_read_image", { path: "%2e%2e/sess-other-9999/attached_files/user_image_001.png" }],
         ["file_read_image", { path: "..\\sess-other-9999\\attached_files\\user_image_001.png" }],
         ["file_read_image", { path: "/data/s3files/users/usr-demo-1111/sessions/sess-other-9999-foreign/attached_files/user_image_001.png" }],
         ["file_read_image", { path: "workspace/attached_files/user_image_002.png" }],
-        ["file_read_image", { path: "user_image_001.png" }],
+        ["file_read_image", { path: "user_image_001.png" }, "out_of_scope_path"],
         ["file_read_image", { path: "workspace/attached_files/*" }],
         ["file_read_image", { path: "workspace/attached_files" }],
         ["file_read_image", { path: "/etc/passwd" }],
         ["file_read", { path: "" }],
-        ["ripgrep", { pattern: "secret" }],
+        ["ripgrep", { pattern: "secret" }, "out_of_scope_path"],
         ["ripgrep", { pattern: "secret", path: "workspace/attached_files/conversation_context_abc.txt", args: "../sess-other-9999/secret.txt" }],
         ["ripgrep", { pattern: "secret", path: "workspace/attached_files/conversation_context_abc.txt", glob: "foo/../../bar" }],
         ["file_read", "not valid json{"],
       ];
       for (let i = 0; i < evilArgs.length; i++) {
-        const [tool, args] = evilArgs[i]!;
+        const [tool, args, expectedReasonKind = "path_violation"] = evilArgs[i]!;
         const id = `evil-${i}`;
         assert.equal(guard.onToolStart(id, tool, { canSalvageNativeTool: false }).action, "allow_pending_audit");
         const dec = guard.onToolArguments(id, tool, args);
         assert.equal(dec.action, "block", `evil vector #${i} (${tool}) MUST be blocked`);
-        assert.equal(dec.reasonKind, "path_violation");
+        assert.equal(dec.reasonKind, expectedReasonKind, `evil vector #${i} (${tool}) reasonKind mismatch`);
         assert.equal(dec.retryablePlainChat, false);
       }
 
@@ -4551,8 +4556,10 @@ describe("src/core/stream/* direct unit tests", () => {
         assert.ok(!tB.includes("Let me locate those files."));
         assert.ok(!tB.includes("cloud_tool_blocked"));
 
-        // Case C: CloudToolGuard path audit: innocent relative local repo path allows Stage 3b plain-chat recovery,
-        // while system paths, traversal, bare names, absolute paths, and file_read_image remain retryablePlainChat=false.
+        // Case C: CloudToolGuard path audit: innocent relative local repo path allows Stage 3b plain-chat
+        // recovery and is now classified `out_of_scope_path` (benign, auto-retryable), while system paths,
+        // traversal, bare names, absolute paths, and file_read_image remain the fail-closed `path_violation`
+        // with retryablePlainChat=false.
         const attGuard = new CloudToolGuard({
           allowCloudSandboxTools: false,
           webSearchEnabled: false,
@@ -4563,9 +4570,41 @@ describe("src/core/stream/* direct unit tests", () => {
         const relDec = attGuard.onToolArguments("f1", "file_read", { path: "src/main.ts" });
         assert.equal(relDec.action, "block");
         if (relDec.action === "block") {
-          assert.equal(relDec.reasonKind, "path_violation");
+          assert.equal(relDec.reasonKind, "out_of_scope_path");
           assert.equal(relDec.retryablePlainChat, true, "innocent relative local repo path should allow Stage 3b plain-chat recovery");
         }
+
+        // Benign: ripgrep on a plain repo-relative path that simply isn't this session's attachment ->
+        // blocked, but classified out_of_scope_path (auto-retryable), not the attack-grade path_violation.
+        const rgGuard = new CloudToolGuard({
+          allowCloudSandboxTools: false,
+          webSearchEnabled: false,
+          attachments: [{ name: "conversation_history_abc.txt", kind: "file" }],
+          getOwnThreadIds: () => ["t-att"],
+        });
+        assert.equal(rgGuard.onToolStart("rg1", "ripgrep", { canSalvageNativeTool: false }).action, "allow_pending_audit");
+        const rgDec = rgGuard.onToolArguments("rg1", "ripgrep", { pattern: "TODO", path: "src/index.ts" });
+        assert.equal(rgDec.action, "block");
+        if (rgDec.action === "block") {
+          assert.equal(rgDec.reasonKind, "out_of_scope_path");
+          assert.equal(rgDec.retryablePlainChat, true);
+        }
+
+        // Attack: directory traversal MUST stay the fail-closed path_violation, never auto-retried.
+        const travGuard = new CloudToolGuard({
+          allowCloudSandboxTools: false,
+          webSearchEnabled: false,
+          attachments: [{ name: "conversation_history_abc.txt", kind: "file" }],
+          getOwnThreadIds: () => ["t-att"],
+        });
+        assert.equal(travGuard.onToolStart("tv1", "file_read", { canSalvageNativeTool: false }).action, "allow_pending_audit");
+        const travDec = travGuard.onToolArguments("tv1", "file_read", { path: "../../etc/passwd" });
+        assert.equal(travDec.action, "block");
+        if (travDec.action === "block") {
+          assert.equal(travDec.reasonKind, "path_violation");
+          assert.equal(travDec.retryablePlainChat, false);
+        }
+
         for (const [tool, badPath] of [
           ["file_read", "/etc/hostname"],
           ["file_read", "../other/secret.txt"],
