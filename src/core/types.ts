@@ -297,6 +297,13 @@ export interface GatewayConfig {
    */
   allowCloudSandboxTools?: boolean;
   /**
+   * Native no-tools mode (`NATIVE_NO_TOOLS_MODE`, default false): on turns where the caller passes
+   * no active client tools, inject NO gateway prompt text at all — skip the plain-chat sandbox note
+   * and leave the caller's own system prompt untouched (no `neutralize_plain_chat_reminders` rewrite).
+   * Tool turns are unaffected. Auth, routing, billing and protocol conversion still run.
+   */
+  nativeNoToolsMode?: boolean;
+  /**
    * Per-slot streaming upstream account PII redactor (`REDACT_UPSTREAM_ACCOUNT_PII`, default true):
    * dynamically redacts the currently leased upstream AWS Quick account's `email`, 12-digit `accountId`,
    * and high-distinctiveness `name` from assistant text/thinking/tool arguments (with caller-echo exemption).

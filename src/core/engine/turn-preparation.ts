@@ -160,6 +160,15 @@ export function prepareTurnPrompts(params: {
     hasActiveClientTools,
     forceStripSystemPrompt: Boolean(turnOpts?.forceStripSystemPrompt),
     slotId,
+    // Native no-tools mode: leave the caller's own system prompt verbatim on tool-less turns.
+    ...(config.nativeNoToolsMode && !hasActiveClientTools
+      ? {
+          disabledStages: new Set([
+            "strip_billing_headers",
+            "neutralize_plain_chat_reminders",
+          ]),
+        }
+      : {}),
   });
   if (pipelineOut.compactionEvent) {
     const isRoutineIdeDiet =
@@ -191,6 +200,7 @@ export function prepareTurnPrompts(params: {
   // compatible with attached files, native web search, and `json_schema` structured outputs.
   if (
     !allowCloudSandboxTools &&
+    !config.nativeNoToolsMode &&
     !hasActiveClientTools &&
     (!hasCustomAgent || allowAttempt1VisionForAutoAgent)
   ) {
