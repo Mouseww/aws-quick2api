@@ -182,7 +182,7 @@ export function renderDashboardI18nScript(serializedDashPath: string): string {
       "已用金额": "Used Value",
       "剩余金额": "Remaining Value",
       "已用": "Used",
-      "Token 成本（参考）": "Token Cost (Reference)",
+      "池内模型成本": "Pool model cost",
       "估算方法说明加载中…": "Loading estimate methodology…",
       "入 0 · 缓 0 · 出 0": "In 0 · Cache 0 · Out 0",
       "缓存命中率": "Cache Hit Rate",

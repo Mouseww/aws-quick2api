@@ -214,7 +214,7 @@ export const DASHBOARD_MARKUP = `
                     <span class="pool-val-amt">$<span id="ovPoolRemaining">0.00</span></span>
                   </div>
                   <div class="pool-val-stat pool-val-stat-ref" id="ovPoolTokenCostRow">
-                    <span class="pool-val-label" id="ovPoolTokenCostLabel">Token 成本（参考）</span>
+                    <span class="pool-val-label" id="ovPoolTokenCostLabel">池内模型成本</span>
                     <span class="pool-val-amt-sm">$<span id="ovPoolTokenCost">0.00</span></span>
                   </div>
                 </div>

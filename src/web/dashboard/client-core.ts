@@ -405,7 +405,6 @@ export const DASHBOARD_CLIENT_CORE_SCRIPT = `    function applyTheme(t) {
       const accountsCounted = Number(pv.accountsCounted || 0);
       const accountsEstimated = Number(pv.accountsEstimated || 0);
       const defaultLimitMinutes = Number(pv.defaultLimitMinutes || 0);
-      const tokenCostUsdTotal = Number(pv.tokenCostUsdTotal || 0);
       const rateSource = String(pv.rateSource || "");
       const syncing = Boolean(pv.syncing);
       const isEmpty = accountsCounted === 0;
@@ -446,11 +445,16 @@ export const DASHBOARD_CLIENT_CORE_SCRIPT = `    function applyTheme(t) {
         if ($("ovPoolRemaining")) $("ovPoolRemaining").textContent = money(remainingUsd);
         const usedDot = $("ovPoolUsedDot");
         if (usedDot) usedDot.style.background = usedColor;
+        // 已用金额现在就是按模型价格折算的 token 成本，参考行改为展示"池内每分钟模型成本"，
+        // 避免两行数字完全重复。
         const tokenRow = $("ovPoolTokenCostRow");
         if (tokenRow) {
-          const showTokenCost = tokenCostUsdTotal > 0;
-          tokenRow.style.display = showTokenCost ? "" : "none";
-          if (showTokenCost && $("ovPoolTokenCost")) $("ovPoolTokenCost").textContent = money(tokenCostUsdTotal);
+          const rate = Number(pv.ratePerMinuteUsd || 0);
+          const showRate = rate > 0;
+          tokenRow.style.display = showRate ? "" : "none";
+          if (showRate && $("ovPoolTokenCost")) {
+            $("ovPoolTokenCost").textContent = rate.toFixed(4) + tr("/分钟", "/min");
+          }
         }
       }
 
