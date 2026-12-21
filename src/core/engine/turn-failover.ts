@@ -18,6 +18,13 @@ import {
 } from "../stream/cloud-block-recovery.js";
 import { isCloudWebFetchTool, type CloudToolBlockedError } from "../stream/cloud-tool-guard.js";
 import {
+  buildRephraseInstruction,
+  isAutoRephraseEnabled,
+  parseRephraseOutput,
+  resolveContentFilterMaxRetries,
+  resolveRephraseModel,
+} from "../stream/content-filter-rephrase.js";
+import {
   buildFreeHandInstruction,
   deterministicCompactTranscript,
   parseFreeHandOutput,
@@ -114,6 +121,7 @@ export async function* executeTurnWithPoolCore(
     process.env.CONTENT_FILTER_RECOVERY?.trim().toLowerCase() === "true";
   const builtInFilterRecoveryEnabled =
     process.env.RETRY_BUILTIN_CONTENT_FILTER?.trim().toLowerCase() !== "false";
+  const contentFilterMaxRetries = resolveContentFilterMaxRetries();
   const clientSafeFilterErrorEnabled = isClientSafeFilterErrorEnabled();
   const contentFilterFallbackMap = parseContentFilterFallbackModels(
     process.env.CONTENT_FILTER_FALLBACK_MODELS,
@@ -125,6 +133,7 @@ export async function* executeTurnWithPoolCore(
   let retriedSameSlotStochasticFilter = false;
   let stochasticFilterFailoverCount = 0;
   let builtInFilterRecoveryCount = 0;
+  let rephrasedForContentFilter = false;
   let forceColdOnNextFailover = false;
   let emptyResponseFailoverCount = 0;
   let yieldedOutput = false;
@@ -393,6 +402,44 @@ export async function* executeTurnWithPoolCore(
         disarmFlushEarly();
         let gwErr = mapSdkError(err);
 
+        // Content-filter rephrase-then-retry: on the first retryable generic `BUILT_IN` automated-check
+        // hit this turn, ask a cheap model to rephrase the last user message (same intent, more neutral/
+        // terse wording, every technical constraint preserved) ONCE before any of the stages below retry
+        // verbatim. Runs at most once per turn regardless of success, so a failed/unavailable rephrase
+        // never blocks or delays the existing retry stages -- they just retry with the original text.
+        if (
+          isAutoRephraseEnabled() &&
+          builtInFilterRecoveryEnabled &&
+          contentFilterMaxRetries > 0 &&
+          !rephrasedForContentFilter &&
+          isRetryableBuiltInContentFilterError(gwErr) &&
+          (!hasEmittedClientText || !turn.stream) &&
+          !turn.signal?.aborted
+        ) {
+          rephrasedForContentFilter = true;
+          const originalUserTextForLog = turn.incrementalUserText ?? turn.trailingUserText ?? "";
+          const rephraseResult = await rephraseForContentFilterRetry({
+            deps,
+            turn,
+            lease,
+            isIncognito,
+            keyPool,
+            signal: turn.signal,
+          });
+          if (rephraseResult?.applied) {
+            recordRecoveryEvent("content_filter_rephrase");
+            console.warn(
+              JSON.stringify({
+                event: "content_filter_rephrase_retry",
+                slotId: lease.slotId,
+                model: resolveRephraseModel(),
+                originalChars: originalUserTextForLog.length,
+                rephrasedChars: rephraseResult.userText.length,
+              }),
+            );
+          }
+        }
+
         // Stage 1: Zero-mutation S3 OOB archive fallback when a long (>=24KB) inline cold/chunked turn hits
         // `content_filter` (including AWS Quick's generic probabilistic `BUILT_IN` automated check) — moves
         // the verbatim transcript into a single `conversation_history.txt` frame without rewriting a single
@@ -403,7 +450,7 @@ export async function* executeTurnWithPoolCore(
         const isRetryableBuiltInForStage1 =
           builtInFilterRecoveryEnabled &&
           isRetryableBuiltInContentFilterError(gwErr) &&
-          builtInFilterRecoveryCount < 1;
+          builtInFilterRecoveryCount < contentFilterMaxRetries;
         if (
           (gwErr.code === "content_filter" || gwErr.code === "content_filtered") &&
           (!(gwErr as GatewayError & { isHardGuardrail?: boolean }).isHardGuardrail || isRetryableBuiltInForStage1) &&
@@ -492,14 +539,15 @@ export async function* executeTurnWithPoolCore(
           }
         }
 
-        // Stage 2b: Single-account bounded 1-shot cold retry for AWS Quick's generic probabilistic
+        // Stage 2b: Single-account bounded cold retry for AWS Quick's generic probabilistic
         // `BUILT_IN` automated check (`Try asking again`) when Stage 1 OOB did not apply (e.g. `<24KB`,
-        // already-OOB, or `warm_incremental`). Multi-account pools handle this via 1-shot cross-slot
-        // failover below instead, sharing the same hard cap (`builtInFilterRecoveryCount < 1`).
+        // already-OOB, or `warm_incremental`). Multi-account pools handle this via cross-slot
+        // failover below instead, sharing the same hard cap (`builtInFilterRecoveryCount < contentFilterMaxRetries`,
+        // default 2 shots total, configurable via `CONTENT_FILTER_MAX_RETRIES` (0-3)).
         if (
           builtInFilterRecoveryEnabled &&
           isRetryableBuiltInContentFilterError(gwErr) &&
-          builtInFilterRecoveryCount < 1 &&
+          builtInFilterRecoveryCount < contentFilterMaxRetries &&
           maxAttempts === 1 &&
           (!hasEmittedClientText || !turn.stream) &&
           !turn.signal?.aborted
@@ -856,7 +904,7 @@ export async function* executeTurnWithPoolCore(
         const canFailoverBuiltInFilter =
           builtInFilterRecoveryEnabled &&
           isRetryableBuiltInContentFilterError(finalErr) &&
-          builtInFilterRecoveryCount < 1;
+          builtInFilterRecoveryCount < contentFilterMaxRetries;
         const deterministicClientErr = maybeNormalizeDeterministicClientError({
           finalErr,
           classification: finalClass,
@@ -1273,5 +1321,97 @@ async function runFreeHandCompaction(params: {
 
   const fallback = deterministicCompactTranscript(sourceTranscript);
   return { transcript: fallback.transcript, compacted: fallback.changed, savedChars: fallback.savedChars };
+}
+
+/**
+ * Runs the content-filter "rephrase-then-retry" recovery step: asks the configured rephrase model
+ * (`resolveRephraseModel()`) to rewrite the turn's last user message, then splices the rewrite into
+ * `turn.fullTranscriptText` (replacing its LAST occurrence) and `turn.incrementalUserText` (when
+ * originally present) so every subsequent retry this turn carries the rephrased wording.
+ *
+ * Never throws -- any failure (no identifiable last user message, upstream error, unusable model
+ * output) is swallowed and logged, returning `null` so the caller falls back to retrying with the
+ * original, unrephrased text exactly as it did before this feature existed. Never touches any
+ * `systemPrompt*` / `systemPromptStable` / `systemPromptInitialMid` / `systemPromptPerTurn` /
+ * `structuredOutputPrompt` field -- the rephrase request needs none of the client's system prompt,
+ * and must never leak a rewrite back into it.
+ */
+async function rephraseForContentFilterRetry(params: {
+  deps: TurnFailoverDeps;
+  turn: ParsedProtocolTurn;
+  lease: ReturnType<UpstreamKeyPool["leaseKey"]>;
+  isIncognito: boolean;
+  keyPool: UpstreamKeyPool | undefined;
+  signal?: AbortSignal;
+}): Promise<{ applied: boolean; userText: string } | null> {
+  const { deps, turn, lease, isIncognito, keyPool, signal } = params;
+  // Only ever act on a message we can unambiguously identify as "the last user message" -- never guess.
+  const originalUserText = turn.incrementalUserText ?? turn.trailingUserText ?? undefined;
+  if (!originalUserText) return null;
+
+  try {
+    const extraPrompt = process.env.CONTENT_FILTER_REPHRASE_PROMPT;
+    const synthetic: ParsedProtocolTurn = {
+      ...turn,
+      requestedModel: resolveRephraseModel(),
+      tools: [],
+      toolChoice: "none",
+      trailingToolResults: [],
+      images: [],
+      incrementalImages: undefined,
+      files: undefined,
+      incrementalFiles: undefined,
+      nativeSdkTools: [],
+      structuredOutputPrompt: undefined,
+      stream: false,
+      fullTranscriptText: buildRephraseInstruction(originalUserText, extraPrompt),
+      incrementalUserText: undefined,
+      hasToolResults: false,
+      messageCount: 1,
+      systemPrompt: undefined,
+      systemPromptStable: undefined,
+      systemPromptInitialMid: undefined,
+      systemPromptPerTurn: undefined,
+      signal,
+    };
+
+    let collected = "";
+    for await (const ev of deps.executeTurnWithLease(
+      synthetic,
+      lease,
+      isIncognito,
+      undefined,
+      undefined,
+      keyPool,
+      { forceColdReplay: true },
+      false,
+    )) {
+      if (ev.type === "text") collected += ev.text;
+    }
+
+    const parsed = parseRephraseOutput(collected, originalUserText);
+    if (!parsed) return null;
+
+    const lastIdx = turn.fullTranscriptText.lastIndexOf(originalUserText);
+    if (lastIdx !== -1) {
+      turn.fullTranscriptText =
+        turn.fullTranscriptText.slice(0, lastIdx) +
+        parsed +
+        turn.fullTranscriptText.slice(lastIdx + originalUserText.length);
+    }
+    if (turn.incrementalUserText !== undefined) {
+      turn.incrementalUserText = parsed;
+    }
+
+    return { applied: true, userText: parsed };
+  } catch (reason) {
+    console.warn(
+      JSON.stringify({
+        event: "content_filter_rephrase_failed",
+        reason: reason instanceof Error ? reason.message.slice(0, 200) : String(reason),
+      }),
+    );
+    return null;
+  }
 }
 

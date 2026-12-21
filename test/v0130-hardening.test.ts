@@ -4100,6 +4100,13 @@ describe("v0.1.30 Red-Team P0/P1 comprehensive hardening regressions", () => {
       // [Top-6 #5]: Opt-in CONTENT_FILTER_RECOVERY=true recovers stochastic automated-check in 1+1 attempts (same-slot + 1 cross-slot)
       const prevCfEnv = process.env.CONTENT_FILTER_RECOVERY;
       process.env.CONTENT_FILTER_RECOVERY = "true";
+      // v0.1.42's rephrase-then-retry step (`AUTO_REPHRASE_ON_CONTENT_FILTER`, default enabled) fires
+      // an extra upstream call before Stage 1/2 whenever `isRetryableBuiltInContentFilterError` matches
+      // -- which it does here too, since this pseudo-200 automated-check text is BOTH stochastic AND
+      // generic-BUILT_IN-retryable. Disable it so `attempts` keeps measuring only the retry/failover
+      // attempts this assertion is about.
+      const prevAutoRephraseStoch = process.env.AUTO_REPHRASE_ON_CONTENT_FILTER;
+      process.env.AUTO_REPHRASE_ON_CONTENT_FILTER = "false";
       try {
         scenario = "stochastic_cf_optin";
         attempts = 0;
@@ -4118,6 +4125,8 @@ describe("v0.1.30 Red-Team P0/P1 comprehensive hardening regressions", () => {
       } finally {
         if (prevCfEnv === undefined) delete process.env.CONTENT_FILTER_RECOVERY;
         else process.env.CONTENT_FILTER_RECOVERY = prevCfEnv;
+        if (prevAutoRephraseStoch === undefined) delete process.env.AUTO_REPHRASE_ON_CONTENT_FILTER;
+        else process.env.AUTO_REPHRASE_ON_CONTENT_FILTER = prevAutoRephraseStoch;
       }
     } finally {
       await engine3.disposeAll();
@@ -9393,6 +9402,11 @@ describe("v0.1.30 Red-Team P0/P1 comprehensive hardening regressions", () => {
       (url) => new WebSocket(`ws://127.0.0.1:${wsPort}${new URL(url).search}`);
     await new Promise<void>((r) => gw.server.listen(0, "127.0.0.1", () => r()));
     const prevKillSwitch = process.env.RETRY_BUILTIN_CONTENT_FILTER;
+    // v0.1.42 added a rephrase-then-retry step (`AUTO_REPHRASE_ON_CONTENT_FILTER`, default enabled)
+    // that fires an extra upstream call BEFORE any of the retries this test is counting. Disable it
+    // here so `userMsgAttempts` keeps measuring exactly the retry/failover attempts under test.
+    const prevAutoRephrase = process.env.AUTO_REPHRASE_ON_CONTENT_FILTER;
+    process.env.AUTO_REPHRASE_ON_CONTENT_FILTER = "false";
     try {
       const httpPort = (gw.server.address() as net.AddressInfo).port;
       const sendReq = (sid: string) =>
@@ -9427,12 +9441,20 @@ describe("v0.1.30 Red-Team P0/P1 comprehensive hardening regressions", () => {
       const okTrace = gw.traceLogger.listSummaries(1)[0];
       assert.ok(okTrace?.recoveryEvents?.includes("builtin_filter_retry"), "trace must record builtin_filter_retry");
 
-      // (b) Persistent BUILT_IN across slots MUST stop strictly at 2 attempts (1 retry max), NEVER burning slot 3!
+      // (b) Persistent BUILT_IN across slots: v0.1.42 raised the default hard cap from 1 retry (2
+      // attempts) to `CONTENT_FILTER_MAX_RETRIES` (default 2 retries / 3 attempts, see
+      // `resolveContentFilterMaxRetries` in `content-filter-rephrase.ts`). This pool only has 3
+      // accounts, so the new default cap and the pool size both land on exactly 3 attempts here --
+      // it must stop there and never loop a 4th time.
       mode = "builtin_always";
       userMsgAttempts = 0;
       const rCap = await sendReq("builtin-cap-02");
-      assert.equal(rCap.status, 400, "persistent BUILT_IN must return 400 after single retry");
-      assert.equal(userMsgAttempts, 2, "persistent BUILT_IN must NEVER burn 3rd slot (hard cap = 1 retry / 2 attempts)");
+      assert.equal(rCap.status, 400, "persistent BUILT_IN must return 400 after exhausting the retry cap");
+      assert.equal(
+        userMsgAttempts,
+        3,
+        "persistent BUILT_IN must stop at the default CONTENT_FILTER_MAX_RETRIES cap (2 retries / 3 attempts)",
+      );
 
       // (c) Hard GUARDRAIL_BLOCKED & DLP policy MUST stay 0-retry (1 attempt)
       mode = "hard_guardrail";
@@ -9457,6 +9479,8 @@ describe("v0.1.30 Red-Team P0/P1 comprehensive hardening regressions", () => {
     } finally {
       if (prevKillSwitch === undefined) delete process.env.RETRY_BUILTIN_CONTENT_FILTER;
       else process.env.RETRY_BUILTIN_CONTENT_FILTER = prevKillSwitch;
+      if (prevAutoRephrase === undefined) delete process.env.AUTO_REPHRASE_ON_CONTENT_FILTER;
+      else process.env.AUTO_REPHRASE_ON_CONTENT_FILTER = prevAutoRephrase;
       await gw.close();
       rmSync(tmpDir, { recursive: true, force: true });
       await new Promise<void>((r) => wss.close(() => r()));

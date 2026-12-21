@@ -1142,6 +1142,7 @@ export const DASHBOARD_CLIENT_CORE_SCRIPT = `    function applyTheme(t) {
           oob_archive_retry: tr("长文本转附件重试", "Long-text OOB archive retry"),
           stochastic_filter_retry: tr("概率风控重试", "Stochastic filter retry"),
           builtin_filter_retry: tr("内置风控自愈重试", "Built-in filter retry"),
+          content_filter_rephrase: tr("审核改写后重试", "Rephrase-then-retry on filter"),
           content_filter_model_fallback: tr("审核拦截换模重试", "Filter model fallback"),
           content_filter_refusal_response: tr("审核转官方拒答", "Official refusal reply"),
           cloud_hijack_retry: tr("云端抢工具自愈重试", "Cloud-tool hijack retry"),

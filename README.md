@@ -261,6 +261,7 @@ codex
 | `WARM_SESSION_TTL_MS` / `PARKED_WS_IDLE_TTL_MS` / `MAX_WARM_SESSIONS` | `3600000` / `3600000` / `256` | 单 WS 16 路热会话复用缓存与保活时长（直连 OAuth 60 分钟；走代理或 Cookie 自动封顶 25 分钟） |
 | `TASK_LANE_STATEFUL` / `TASK_LANE_AUTO_CLEANUP` / `TASK_LANE_ANCHOR_NAME` | `true` / `true` / `q2a-opus-anchor` | 实验性 `quick-opus55` 状态与清理策略（**注意：开启自动清理会同步清空该账号在官方端的云端回收站**） |
 | `CLOUD_BLOCK_AUTO_RETRY` / `CLOUD_BLOCK_FREEHAND` / `CLOUD_BLOCK_FREEHAND_MODEL` | `true` / `true` / `quick-fast` | 上游自作主张调用被拦截的云端工具（`403 cloud_tool_blocked`）时，先静默重试一次（压制云端工具）；若仍失败（对所有模型生效，不限 opus），再用一个廉价模型压缩对话上下文后重试最后一次。良性越界路径（`out_of_scope_path`：云端文件工具指向本会话附件之外的普通路径，或根本未带路径）同样会自动重试；路径穿越/SSRF/跨会话/协议异常（`path_violation`/`cross_session`/`protocol_violation`）等真实攻击形态永不重试 |
+| `AUTO_REPHRASE_ON_CONTENT_FILTER` / `CONTENT_FILTER_REPHRASE_MODEL` / `CONTENT_FILTER_REPHRASE_PROMPT` / `CONTENT_FILTER_MAX_RETRIES` | `true` / `quick-fast` / - / `2` | 命中 AWS Quick 内置 `BUILT_IN` 概率性审核拦截（“Try asking again”）时，先用一个廉价模型把最后一条用户消息改写成同意图、更中性简短的版本再重试，而不是原样再撞一次（设为 `false` 关闭，改为按原文重试）；`CONTENT_FILTER_MAX_RETRIES`（0-3，默认 `2`）是该类拦截在同号冷重试与跨号 failover 之间共享的全局重试上限。确定性拒绝（`GUARDRAIL_BLOCKED` / 附件 `DLP policy`）永不重试，不受这些开关影响 |
 | `AWS_QUICK_LOCALE` / `AWS_QUICK_APP_VERSION` | `en-US` / `1.2.4759` | 上行区域语言与客户端版本号请求头覆盖 |
 | `UPDATE_CHECK_REPO` / `DISABLE_SELF_UPDATE` | `Mouseww/aws-quick2api` / `false` | 管理台新版本检查仓库（`off` 关闭）与是否彻底禁用网页一键热更新 |
 
