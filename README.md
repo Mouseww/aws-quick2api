@@ -260,7 +260,7 @@ codex
 | `MAX_INFLIGHT_PER_KEY` / `RATE_LIMIT_COOLDOWN_MAX_MS` | `4` / `300000` | 单账号最大在途并发（`1–16`）与 429 限流退避封顶时长（毫秒，默认 5 分钟） |
 | `WARM_SESSION_TTL_MS` / `PARKED_WS_IDLE_TTL_MS` / `MAX_WARM_SESSIONS` | `3600000` / `3600000` / `256` | 单 WS 16 路热会话复用缓存与保活时长（直连 OAuth 60 分钟；走代理或 Cookie 自动封顶 25 分钟） |
 | `TASK_LANE_STATEFUL` / `TASK_LANE_AUTO_CLEANUP` / `TASK_LANE_ANCHOR_NAME` | `true` / `true` / `q2a-opus-anchor` | 实验性 `quick-opus55` 状态与清理策略（**注意：开启自动清理会同步清空该账号在官方端的云端回收站**） |
-| `CLOUD_BLOCK_AUTO_RETRY` / `CLOUD_BLOCK_FREEHAND` / `CLOUD_BLOCK_FREEHAND_MODEL` | `true` / `true` / `quick-fast` | 上游自作主张调用被拦截的云端工具（`403 cloud_tool_blocked`）时，先静默重试一次（压制云端工具）；若对 `quick-opus55` 家族模型仍失败，再用一个廉价模型压缩对话上下文后重试最后一次（路径穿越/SSRF 等安全拦截永不重试） |
+| `CLOUD_BLOCK_AUTO_RETRY` / `CLOUD_BLOCK_FREEHAND` / `CLOUD_BLOCK_FREEHAND_MODEL` | `true` / `true` / `quick-fast` | 上游自作主张调用被拦截的云端工具（`403 cloud_tool_blocked`）时，先静默重试一次（压制云端工具）；若仍失败（对所有模型生效，不限 opus），再用一个廉价模型压缩对话上下文后重试最后一次（路径穿越/SSRF 等安全拦截永不重试） |
 | `AWS_QUICK_LOCALE` / `AWS_QUICK_APP_VERSION` | `en-US` / `1.2.4759` | 上行区域语言与客户端版本号请求头覆盖 |
 | `UPDATE_CHECK_REPO` / `DISABLE_SELF_UPDATE` | `Mouseww/aws-quick2api` / `false` | 管理台新版本检查仓库（`off` 关闭）与是否彻底禁用网页一键热更新 |
 

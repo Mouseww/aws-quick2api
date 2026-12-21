@@ -406,6 +406,7 @@ export const DASHBOARD_CLIENT_CORE_SCRIPT = `    function applyTheme(t) {
       const accountsEstimated = Number(pv.accountsEstimated || 0);
       const defaultLimitMinutes = Number(pv.defaultLimitMinutes || 0);
       const tokenCostUsdTotal = Number(pv.tokenCostUsdTotal || 0);
+      const rateSource = String(pv.rateSource || "");
       const syncing = Boolean(pv.syncing);
       const isEmpty = accountsCounted === 0;
       const money = (n) => Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -483,7 +484,7 @@ export const DASHBOARD_CLIENT_CORE_SCRIPT = `    function applyTheme(t) {
       }
       if (currentLang === "en") {
         const rate = Number(pv.ratePerMinuteUsd || 0);
-        const txt = "Estimated only, not an official AWS Quick bill. Total value = monthly quota minutes x est. rate (~$" + rate.toFixed(4) + "/min). Accounts not yet synced to a live quota are estimated using the default " + defaultLimitMinutes + "-minute monthly allowance, with their used amount counted as $0 until synced. The token cost figure is a reference estimate from usage x public model pricing and is not counted toward the used amount.";
+        const txt = "Estimated only, not an official AWS Quick bill; everything is priced with public per-model rates. Used = each account's token consumption (input / cache read / output) priced by model tier (opus / sonnet / haiku). Total = monthly quota minutes x the pool's per-minute model cost (~$" + rate.toFixed(4) + "/min" + (rateSource === "metered" ? ", derived from this pool's real token cost / used minutes" : ", $20 approx 600 minutes fallback") + "). Accounts not yet synced to a live quota use the default " + defaultLimitMinutes + "-minute allowance.";
         noteEl.textContent = txt;
       } else {
         noteEl.textContent = String(pv.note || "");

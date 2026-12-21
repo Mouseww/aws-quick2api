@@ -14,7 +14,6 @@ import {
   isAutoRecoverableCloudBlock,
   isCloudBlockAutoRetryEnabled,
   isCloudBlockFreeHandEnabled,
-  isOpusFamilyModel,
   resolveFreeHandModel,
 } from "../stream/cloud-block-recovery.js";
 import { isCloudWebFetchTool, type CloudToolBlockedError } from "../stream/cloud-tool-guard.js";
@@ -686,7 +685,7 @@ export async function* executeTurnWithPoolCore(
         }
 
         // Stage 3c: If the Stage 3b retry above still failed (or never ran) with an auto-recoverable
-        // blocked cloud tool AND this turn targets an opus-family model, let a cheap Haiku-class model
+        // blocked cloud tool (any model), let a cheap Haiku-class model
         // ("FreeHand") strip/condense the conversation transcript ONCE to shrink context and improve
         // adherence to the platform-injected system prompt, then retry ONE last time. This never
         // mutates ANY `systemPrompt*` field (nor images/files/tools) — only `fullTranscriptText` is
@@ -695,7 +694,6 @@ export async function* executeTurnWithPoolCore(
           isAutoRecoverableCloudBlock(gwErr) &&
           isCloudBlockFreeHandEnabled() &&
           !freeHandCompactedForCloudBlock &&
-          isOpusFamilyModel(activeTurn.requestedModel) &&
           (!hasEmittedClientText || !turn.stream) &&
           !turn.signal?.aborted
         ) {

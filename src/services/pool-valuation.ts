@@ -35,6 +35,8 @@ export interface PoolValuationSummary {
   /** 必须包含"估算""非官方账单"字样，中文环境直接展示；英文环境由前端自行拼接独立文案，不直接显示本字段。 */
   note: string;
   ratePerMinuteUsd: number;
+  /** 每分钟模型成本的来源：`metered` = 本池真实 token 成本 ÷ 真实已用分钟；`fallback` = 套餐基准单价。 */
+  rateSource: "metered" | "fallback";
   /** 账号尚未同步到实时额度时使用的默认月度额度（分钟）。 */
   defaultLimitMinutes: number;
   totalUsd: number;
@@ -103,7 +105,7 @@ export function computePoolValuation(
   tokenUsageByAccountModel: PoolValuationTokenUsage[],
   opts?: { ratePerMinuteUsd?: number; defaultLimitMinutes?: number; syncing?: boolean },
 ): PoolValuationSummary {
-  const ratePerMinuteUsd = resolveRatePerMinuteUsd(opts?.ratePerMinuteUsd);
+  const fallbackRatePerMinuteUsd = resolveRatePerMinuteUsd(opts?.ratePerMinuteUsd);
   const defaultLimitMinutes = resolveDefaultLimitMinutes(opts?.defaultLimitMinutes);
   const syncing = Boolean(opts?.syncing);
 
@@ -116,12 +118,24 @@ export function computePoolValuation(
     tokenCostByAccount.set(usage.account, (tokenCostByAccount.get(usage.account) || 0) + usdCost);
   }
 
-  let totalUsd = 0;
-  let usedUsd = 0;
+  interface StagedAccount {
+    slot: PoolValuationSlot;
+    joinKey: string;
+    tokenCostUsd: number;
+    hasLiveQuota: boolean;
+    hasLiveUsed: boolean;
+    liveUsedMinutes: number;
+    allowanceMinutes: number;
+  }
+
+  const staged: StagedAccount[] = [];
   let accountsCounted = 0;
   let accountsLiveQuota = 0;
   let tokenCostUsdTotal = 0;
-  const accounts: PoolValuationAccount[] = [];
+  // 先按"模型价格"把真实消耗折算成美元，再用池内实际用量反推每分钟的模型成本
+  // （Σtoken 成本 ÷ Σ已用分钟），这样总额与已用金额共用同一把"模型价格尺"。
+  let meteredTokenCostUsd = 0;
+  let meteredUsedMinutes = 0;
 
   for (const slot of slots) {
     if (slot.enabled === false) continue;
@@ -135,44 +149,75 @@ export function computePoolValuation(
     const liveUsed = slot.quota?.premiumApiPool?.usedMinutes;
     const hasLiveQuota = typeof liveLimit === "number" && Number.isFinite(liveLimit) && liveLimit > 0;
     const hasLiveUsed = typeof liveUsed === "number" && Number.isFinite(liveUsed) && liveUsed >= 0;
+    const liveUsedMinutes = hasLiveUsed ? (liveUsed as number) : 0;
     if (hasLiveQuota) accountsLiveQuota += 1;
+    if (hasLiveQuota && hasLiveUsed && liveUsedMinutes > 0 && tokenCostUsd > 0) {
+      meteredTokenCostUsd += tokenCostUsd;
+      meteredUsedMinutes += liveUsedMinutes;
+    }
 
-    const allowanceMinutes = hasLiveQuota ? (liveLimit as number) : defaultLimitMinutes;
-    const planUsd = allowanceMinutes * ratePerMinuteUsd;
-    // 没有实时额度的账号，已用金额一律按 0 计，避免 token 口径的美元成本把进度条顶到 100%。
-    const slotUsedUsd = hasLiveQuota && hasLiveUsed ? Math.min(planUsd, (liveUsed as number) * ratePerMinuteUsd) : 0;
-    const slotRemainingUsd = planUsd - slotUsedUsd;
+    staged.push({
+      slot,
+      joinKey,
+      tokenCostUsd,
+      hasLiveQuota,
+      hasLiveUsed,
+      liveUsedMinutes,
+      allowanceMinutes: hasLiveQuota ? (liveLimit as number) : defaultLimitMinutes,
+    });
+  }
+
+  // 每分钟模型成本：优先用池内"真实 token 成本 ÷ 真实已用分钟"推算；没有任何可用的用量样本时
+  // 才退回套餐基准单价（$20 ≈ 600 分钟），保证总额永远有值。
+  const meteredRatePerMinuteUsd = meteredUsedMinutes > 0 ? meteredTokenCostUsd / meteredUsedMinutes : 0;
+  const ratePerMinuteUsd = meteredRatePerMinuteUsd > 0 ? meteredRatePerMinuteUsd : fallbackRatePerMinuteUsd;
+  const rateSource: "metered" | "fallback" = meteredRatePerMinuteUsd > 0 ? "metered" : "fallback";
+
+  let totalUsd = 0;
+  let usedUsd = 0;
+  const accounts: PoolValuationAccount[] = [];
+
+  for (const item of staged) {
+    const planUsd = item.allowanceMinutes * ratePerMinuteUsd;
+    // 已用金额 = 该账号 token 消耗按公开模型定价折算的美元成本（真实模型价格），
+    // 只用总额封顶，避免统计窗口跨月/估算误差把进度条推过 100%。
+    const slotUsedUsd = Math.min(planUsd, item.tokenCostUsd);
+    const slotRemainingUsd = Math.max(0, planUsd - slotUsedUsd);
 
     totalUsd += planUsd;
     usedUsd += slotUsedUsd;
 
     accounts.push({
-      slotId: slot.slotId,
-      label: slot.label || slot.slotId,
+      slotId: item.slot.slotId,
+      label: item.slot.label || item.slot.slotId,
       totalUsd: planUsd,
       usedUsd: slotUsedUsd,
       remainingUsd: slotRemainingUsd,
-      hasLiveQuota,
-      tokenCostUsd,
-      ...(hasLiveQuota && hasLiveUsed ? { usedMinutes: liveUsed as number } : {}),
-      allowanceMinutes,
+      hasLiveQuota: item.hasLiveQuota,
+      tokenCostUsd: item.tokenCostUsd,
+      ...(item.hasLiveQuota && item.hasLiveUsed ? { usedMinutes: item.liveUsedMinutes } : {}),
+      allowanceMinutes: item.allowanceMinutes,
     });
   }
 
-  const remainingUsd = totalUsd - usedUsd;
+  const remainingUsd = Math.max(0, totalUsd - usedUsd);
   const usedPercent = totalUsd > 0 ? Math.min(100, Math.max(0, Math.round((usedUsd / totalUsd) * 1000) / 10)) : 0;
   const accountsEstimated = accountsCounted - accountsLiveQuota;
   accounts.sort((a, b) => b.usedUsd - a.usedUsd);
 
   const note =
-    "号池金额为估算值，非 AWS Quick 官方账单：总金额 = 账号月度额度（分钟）× 估算单价" +
-    `（约 $${ratePerMinuteUsd.toFixed(4)}/分钟，按 $20 套餐 ≈ ${Math.round(20 / ratePerMinuteUsd)} 分钟额度折算得出）；` +
-    `尚未同步到实时额度的账号（${accountsEstimated} 个）按默认 ${defaultLimitMinutes} 分钟估算面值，已用金额暂计 0，` +
-    "待同步到真实额度后自动更新；Token 成本为按用量与公开模型定价换算的参考数值，不计入已用金额。";
+    "号池金额为估算值，非 AWS Quick 官方账单，全部按模型的公开定价换算：" +
+    `已用金额 = 各账号 token 消耗（输入 / 缓存读 / 输出）按对应模型单价（opus / sonnet / haiku 档）折算的美元成本；` +
+    `总金额 = 账号月度额度（分钟）× 池内每分钟模型成本（约 $${ratePerMinuteUsd.toFixed(4)}/分钟，` +
+    (rateSource === "metered"
+      ? "由本池真实 token 成本 ÷ 真实已用分钟推算）"
+      : "额度数据不足时按 $20 ≈ 600 分钟套餐基准折算）") +
+    `；尚未同步到实时额度的账号（${accountsEstimated} 个）按默认 ${defaultLimitMinutes} 分钟估算额度。`;
 
   return {
     note,
     ratePerMinuteUsd,
+    rateSource,
     defaultLimitMinutes,
     totalUsd,
     usedUsd,
